@@ -6,10 +6,21 @@
  */
 package com.tequila.tumcalendarcontrol.sync
 
+import com.tequila.tumcalendarcontrol.domain.AttendanceState
+import com.tequila.tumcalendarcontrol.domain.SampleCourses
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SyncPreviewTest {
+    @Test fun offlineCoursesAndPreviewRemainAvailableWithoutALegacySchedule() {
+        val courses = SampleCourses.all()
+        assertEquals(5, courses.map { it.id }.distinct().size)
+        assertEquals(AttendanceState.entries.toSet(), courses.map { it.attendance }.toSet())
+        val preview = OfflinePreviewSamples.preview()
+        assertEquals(SyncChangeType.entries.toSet(), preview.changes.map { it.type }.toSet())
+        assertEquals(1, preview.skipCount)
+    }
+
     @Test fun `预览分别汇总五类结果且保留跳过原因`() {
         val identity = ManagedEventIdentity("synthetic", "2026-10-01T08:00:00Z")
         val preview = SyncPreviewComposer.compose(

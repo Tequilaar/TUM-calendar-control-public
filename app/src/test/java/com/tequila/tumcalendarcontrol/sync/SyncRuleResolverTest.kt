@@ -42,6 +42,34 @@ class SyncRuleResolverTest {
         assertNull(SyncRuleResolver.resolve(confirmed, occurrence("two", "2026-10-01T08:00:00Z", true), zone))
     }
 
+    @Test fun missingEnrollmentAndLegacyFalseBothDefaultToBlue() {
+        val sample = occurrence("first", "2026-10-05T08:00:00Z")
+        assertEquals(AttendanceState.CHOOSE_TO_ATTEND, SyncRuleResolver.resolve(null, sample, zone))
+        assertEquals(AttendanceState.CHOOSE_TO_ATTEND, SyncRuleResolver.resolve(SyncRule(uid), sample, zone))
+    }
+
+    @Test fun explicitGreenAndBlueSurviveBothLegacyValues() {
+        val sample = occurrence("first", "2026-10-05T08:00:00Z")
+        for (flag in listOf(false, true)) {
+            for (state in listOf(AttendanceState.MUST_ATTEND, AttendanceState.CHOOSE_TO_ATTEND)) {
+                assertEquals(state, SyncRuleResolver.resolve(SyncRule(uid, flag, state), sample, zone))
+            }
+        }
+    }
+
+    @Test fun onlyTheOriginalInstanceKeyOverridesTheDefaultAfterRescheduling() {
+        val moved = occurrence("original", "2026-10-12T08:00:00Z")
+        val rule = SyncRule(uid, instanceOverrides = mapOf("original" to AttendanceState.MUST_ATTEND))
+        assertEquals(AttendanceState.MUST_ATTEND, SyncRuleResolver.resolve(rule, moved, zone))
+        assertEquals(AttendanceState.CHOOSE_TO_ATTEND, SyncRuleResolver.resolve(rule, moved.copy(instanceKey = "other"), zone))
+    }
+
+    @Test fun greenEndsExactlyAtBerlinMidnightOnTheGrayCutoffDate() {
+        val rule = SyncRule(uid, true, AttendanceState.MUST_ATTEND, LocalDate.of(2026, 10, 19))
+        assertEquals(AttendanceState.MUST_ATTEND, SyncRuleResolver.resolve(rule, occurrence("before", "2026-10-18T21:59:59Z"), zone))
+        assertEquals(AttendanceState.STOP_ATTENDING, SyncRuleResolver.resolve(rule, occurrence("at", "2026-10-18T22:00:00Z"), zone))
+    }
+
     private fun occurrence(key: String, startsAt: String, cancelled: Boolean = false) = SourceCalendarOccurrence(
         sourceUid = uid,
         instanceKey = key,
