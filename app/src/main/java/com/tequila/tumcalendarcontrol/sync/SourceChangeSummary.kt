@@ -38,20 +38,20 @@ data class SourceChangeSummary(val changes: List<SourceOccurrenceChange>) {
 
         /**
          * Vergleich ausschließlich über Quell-UID und Originalinstanz – nie über Titel oder Ort.
-         * restrictToCommonSpan: Neue/entfallene Termine nur im gemeinsamen Zeitraum beider Lesungen zählen, wenn die
-         * Lesungen unterschiedliche Zeiträume abdecken (Hintergrundprüfung gegen die gespeicherte, begrenzte Lesung).
-         * Termine, die in beiden Lesungen vorkommen, werden immer verglichen.
+         * Nur Ein- und Austritte im tatsächlich gemeinsam gelesenen Bereich zählen. Bei unvereinbaren
+         * Lesungen eine neue Basis beginnen. Zwei reine Altlisten weiterhin als Listen vergleichen.
          */
         fun between(
             previous: List<SourceCalendarOccurrence>,
             latest: List<SourceCalendarOccurrence>,
-            restrictToCommonSpan: Boolean = false,
+            previousScope: SourceReadScope? = null,
+            latestScope: SourceReadScope? = null,
         ): SourceChangeSummary {
+            val span = previousScope?.common(latestScope)
+            if (span == null && (previousScope != null || latestScope != null)) return EMPTY
             val before = previous.associateBy { it.identity }
             val after = latest.associateBy { it.identity }
-            val span = commonSpan(previous, latest)
-            // Ohne gemeinsamen Zeitraum lässt sich bei Einschränkung nichts als neu/entfallen werten.
-            fun inSpan(occurrence: SourceCalendarOccurrence) = !restrictToCommonSpan || (span != null && occurrence.startsAt in span)
+            fun inSpan(occurrence: SourceCalendarOccurrence) = span == null || span.includes(occurrence.startsAt, occurrence.endsAt)
             val changes = mutableListOf<SourceOccurrenceChange>()
             after.forEach { (identity, now) ->
                 val old = before[identity]
@@ -72,14 +72,6 @@ data class SourceChangeSummary(val changes: List<SourceOccurrenceChange>) {
             if (old.startsAt != now.startsAt || old.endsAt != now.endsAt) add(SourceChangeKind.TIME)
             if (old.location.trim() != now.location.trim()) add(SourceChangeKind.LOCATION)
             if (old.title.trim() != now.title.trim()) add(SourceChangeKind.TITLE)
-        }
-
-        /** Überschneidung der Zeiträume [frühester Beginn, spätester Beginn]; ohne Überschneidung leer. */
-        private fun commonSpan(a: List<SourceCalendarOccurrence>, b: List<SourceCalendarOccurrence>): ClosedRange<java.time.Instant>? {
-            if (a.isEmpty() || b.isEmpty()) return null
-            val start = maxOf(a.minOf { it.startsAt }, b.minOf { it.startsAt })
-            val end = minOf(a.maxOf { it.startsAt }, b.maxOf { it.startsAt })
-            return if (start <= end) start..end else null
         }
     }
 }

@@ -142,6 +142,23 @@ class SettingsPagesTest {
         capture("connection_redesign_412x892")
     }
 
+    @Test fun enabledCheckShowsManualActionAndActualComparisonWindow() {
+        val start = java.time.Instant.parse("2026-03-28T23:00:00Z")
+        val end = java.time.Instant.parse("2026-03-29T22:00:00Z")
+        val scope = com.tequila.tumcalendarcontrol.sync.SourceReadScope(start, end, "a".repeat(64))
+        val control = state(AppScreen.SETTINGS)
+        control.updatePrivateSyncConfiguration(com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration(
+            tumSubscriptionUrl = "https://synthetic.example.test/calendar"))
+        control.sourceCheckSettings = com.tequila.tumcalendarcontrol.sync.SourceCheckSettings(enabled = true)
+        control.sourceCheckStatus = com.tequila.tumcalendarcontrol.sync.SourceCheckStatus(end,
+            com.tequila.tumcalendarcontrol.sync.SourceCheckResult.CHANGED, scope, scope, 2)
+        control.openBackgroundCheck()
+        render(control)
+        composeRule.onNodeWithTag("background-now").assertIsDisplayed()
+        composeRule.onNodeWithTag("background-compared").assertExists()
+        composeRule.onNodeWithText("受影响 2 个课次", substring = true).assertExists()
+    }
+
     @Test fun `后台检查`() {
         render(state(AppScreen.SETTINGS).also { it.openBackgroundCheck() })
         composeRule.onNodeWithTag("background-status").assertIsDisplayed()

@@ -77,6 +77,22 @@ class SourceSnapshotStoreTest {
         assertTrue(difference.summary().contains("同名课程 1 门"))
     }
 
+    @Test fun v3KeepsPreciseWindowsAndDoesNotCompareUnknownOldBounds() {
+        val older = snapshot("u", "slot", "synthetic")
+        val scope = com.tequila.tumcalendarcontrol.sync.SourceReadScope(
+            Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-02T00:00:00Z"), "a".repeat(64))
+        val current = older.copy(scope = scope, occurrences = emptyList(), sourceEventCount = 0)
+        val pair = SavedSourceSnapshots(latest = current, previous = older)
+        val encoded = SourceSnapshotCodec.encode(pair)
+        assertTrue(encoded.startsWith("v3|"))
+        assertEquals(pair, SourceSnapshotCodec.read(encoded).required())
+        assertEquals(encoded, SourceSnapshotCodec.encode(SourceSnapshotCodec.read(encoded).required()))
+        assertEquals(scope, current.toPreview().scope)
+        assertEquals(0, SourceSnapshotDifferenceModel.compare(older, current).removedOccurrenceCount)
+        assertEquals(1, SourceSnapshotDifferenceModel.compare(older.copy(scope = scope), current).removedOccurrenceCount)
+        assertTrue(SourceSnapshotCodec.read(encoded.replace("a".repeat(64), "bad")).value == null)
+    }
+
     private fun snapshot(uid: String, instanceKey: String, title: String): SavedSourceSnapshot = SavedSourceSnapshot.from(
         IcalReadOnlyPreview(
             sourceEventCount = 1,

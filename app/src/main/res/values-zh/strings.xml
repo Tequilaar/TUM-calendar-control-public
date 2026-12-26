@@ -201,20 +201,20 @@
     <string name="msg_0197" formatted="false">"取消"</string>
     <string name="msg_0198" formatted="false">"确认"</string>
     <string name="msg_0199" formatted="false">"{0}色 · {1}"</string>
-    <string name="msg_0200" formatted="false">"默认关闭。开启后会在网络可用时检查课程是否变化，不会自动写入或删除日历。省电模式可能推迟检查。"</string>
+    <string name="msg_0200" formatted="false">"默认关闭。按课程读取范围检查，只比较与上次成功检查重叠的时段。不会改动日历，省电模式可能推迟检查。"</string>
     <string name="msg_0201" formatted="false">"当前频率"</string>
     <string name="msg_0202" formatted="false">"✓ {0}"</string>
     <string name="msg_0203" formatted="false">"关闭更新检查"</string>
     <string name="msg_0204" formatted="false">"开启更新检查"</string>
     <string name="msg_0205" formatted="false">"最近检查"</string>
     <string name="msg_0206" formatted="false">"通知与隐私"</string>
-    <string name="msg_0207" formatted="false">"检测到可能变化时只发送通用提醒，不包含课程名称、地点、链接或日程内容。拒绝通知权限不影响应用内状态查看。"</string>
+    <string name="msg_0207" formatted="false">"通知公开版只显示统计。展开私密通知可能看到课程名称和变化类型。没有通知权限也能在这里查看结果。"</string>
     <string name="msg_0208" formatted="false">"尚未检查"</string>
     <string name="msg_0209" formatted="false">"尚未执行"</string>
-    <string name="msg_0210" formatted="false">"已建立首次只读摘要"</string>
+    <string name="msg_0210" formatted="false">"已建立比较基准，本次不发变化提醒。"</string>
     <string name="msg_0211" formatted="false">"未发现变化"</string>
     <string name="msg_0212" formatted="false">"发现课程可能变化。打开应用重新读取课程。"</string>
-    <string name="msg_0213" formatted="false">"检查失败；系统会按策略稍后重试"</string>
+    <string name="msg_0213" formatted="false">"检查失败，保留上次成功的基准。请检查来源并重试。"</string>
     <string name="msg_0214" formatted="false">"还没有设置课程订阅地址"</string>
     <string name="msg_0215" formatted="false">"无法打开备份文件"</string>
     <string name="msg_0216" formatted="false">"页面选择未能保存，重启后可能需要重新选择。"</string>
@@ -1047,4 +1047,9 @@
     <string name="msg_1045" formatted="false">"绿色课程提前 {0} 分钟提醒"</string>
     <string name="msg_1046" formatted="false">"待核实"</string>
     <string name="msg_1047" formatted="false">"按最近确认的写入记录显示。版本待核实的日程已隐藏，暂停对应的课程实况提醒。"</string>
+    <string name="msg_1048" formatted="false">"立即检查"</string>
+    <string name="msg_1049" formatted="false">"实际读取 {0} 至 {1}（柏林时间，不含结束时刻）"</string>
+    <string name="msg_1050" formatted="false">"共同区间 {0} 至 {1} · 受影响 {2} 个课次"</string>
+    <string name="msg_1051" formatted="false">"已请求检查，系统将在有网络时安排执行。"</string>
+    <string name="msg_1052" formatted="false">"未能安排检查，请重试。"</string>
 </resources>

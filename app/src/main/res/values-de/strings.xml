@@ -201,20 +201,20 @@
     <string name="msg_0197" formatted="false">"Abbrechen"</string>
     <string name="msg_0198" formatted="false">"Bestätigen"</string>
     <string name="msg_0199" formatted="false">"{0} · {1}"</string>
-    <string name="msg_0200" formatted="false">"Standardmäßig aus. Prüft bei Netzwerkverfügbarkeit nur Kursänderungen; kein automatisches Schreiben oder Löschen. Energiesparmodus kann Prüfungen verzögern."</string>
+    <string name="msg_0200" formatted="false">"Standardmäßig aus. Geprüft wird der Lesezeitraum im gemeinsamen Bereich mit der letzten erfolgreichen Prüfung. Keine Kalenderänderungen. Energiesparen kann Prüfungen verzögern."</string>
     <string name="msg_0201" formatted="false">"Prüfhäufigkeit"</string>
     <string name="msg_0202" formatted="false">"✓ {0}"</string>
     <string name="msg_0203" formatted="false">"Änderungsprüfung ausschalten"</string>
     <string name="msg_0204" formatted="false">"Änderungsprüfung einschalten"</string>
     <string name="msg_0205" formatted="false">"Letzte Prüfung"</string>
     <string name="msg_0206" formatted="false">"Benachrichtigungen &amp; Datenschutz"</string>
-    <string name="msg_0207" formatted="false">"Bei möglichen Änderungen nur allgemeine Erinnerung, ohne Kursnamen, Orte, Links oder Inhalte. Ohne Benachrichtigungsberechtigung bleibt der Status in der App sichtbar."</string>
+    <string name="msg_0207" formatted="false">"Die öffentliche Meldung enthält nur Zahlen. Die private Detailansicht kann Kursnamen und Änderungen enthalten. Ergebnisse sind auch ohne Benachrichtigung hier sichtbar."</string>
     <string name="msg_0208" formatted="false">"Noch nicht geprüft"</string>
     <string name="msg_0209" formatted="false">"Noch nicht ausgeführt"</string>
-    <string name="msg_0210" formatted="false">"Erster lesender Vergleichswert erstellt"</string>
+    <string name="msg_0210" formatted="false">"Vergleichsbasis angelegt. Kein Hinweis gesendet."</string>
     <string name="msg_0211" formatted="false">"Keine Änderung erkannt"</string>
     <string name="msg_0212" formatted="false">"Mögliche Kursänderung. App öffnen und Kurse erneut lesen."</string>
-    <string name="msg_0213" formatted="false">"Prüfung fehlgeschlagen; System versucht später erneut"</string>
+    <string name="msg_0213" formatted="false">"Prüfung fehlgeschlagen. Die letzte Basis bleibt erhalten. Quelle prüfen und erneut versuchen."</string>
     <string name="msg_0214" formatted="false">"Kursabonnementadresse noch nicht eingerichtet"</string>
     <string name="msg_0215" formatted="false">"Sicherungsdatei kann nicht geöffnet werden"</string>
     <string name="msg_0216" formatted="false">"Seitenauswahl nicht gespeichert; nach Neustart erneut auswählen."</string>
@@ -1047,4 +1047,9 @@
     <string name="msg_1045" formatted="false">"Grüne Termine · {0} Min. vorher"</string>
     <string name="msg_1046" formatted="false">"Prüfen"</string>
     <string name="msg_1047" formatted="false">"Es gilt die zuletzt bestätigte Ausgabe. Termine mit ungeklärtem Stand bleiben ausgeblendet und erhalten keinen Live-Hinweis."</string>
+    <string name="msg_1048" formatted="false">"Jetzt prüfen"</string>
+    <string name="msg_1049" formatted="false">"Gelesen von {0} bis {1} (Berlin, Ende exklusiv)"</string>
+    <string name="msg_1050" formatted="false">"Verglichen von {0} bis {1} · {2} betroffene Termine"</string>
+    <string name="msg_1051" formatted="false">"Prüfung angefordert. Das System startet sie bei Netzverbindung."</string>
+    <string name="msg_1052" formatted="false">"Planung fehlgeschlagen. Bitte erneut versuchen."</string>
 </resources>

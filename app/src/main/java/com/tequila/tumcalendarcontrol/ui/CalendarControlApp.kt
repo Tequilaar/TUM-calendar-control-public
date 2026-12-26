@@ -212,6 +212,14 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
                 ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED,
         )
     }
+    androidx.compose.runtime.DisposableEffect(state.screen, sourceCheckSettingsStore) {
+        val stopObserving = if (state.screen == AppScreen.BACKGROUND_CHECK)
+            sourceCheckSettingsStore.observe { status ->
+                state.refreshSourceCheckStatus(status)
+                if (state.feedback == message(1051)) state.feedback = null
+            } else null
+        onDispose { stopObserving?.invoke() }
+    }
     LaunchedEffect(state.screen) {
         if (state.screen == AppScreen.BACKGROUND_CHECK) {
             state.refreshSourceCheckStatus(sourceCheckSettingsStore.loadStatus())

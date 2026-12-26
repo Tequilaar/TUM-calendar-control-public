@@ -136,7 +136,7 @@ internal class SourceReadWorkflowState(
         changeCache?.takeIf { it.first === current }?.let { return it.second }
         val latest = current.latest
         val previous = current.previous
-        val summary = if (latest == null || previous == null) SourceChangeSummary.EMPTY else SourceChangeSummary.between(previous.occurrences, latest.occurrences)
+        val summary = if (latest == null || previous == null) SourceChangeSummary.EMPTY else SourceChangeSummary.between(previous.occurrences, latest.occurrences, previous.scope, latest.scope)
         changeCache = current to summary
         return summary
     }

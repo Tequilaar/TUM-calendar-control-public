@@ -58,6 +58,11 @@ internal fun Set<SourceChangeKind>.badgeText(): String =
 internal fun SourceChangeSummary.countsText(): String =
     joinMessages(CountOrder.map { it to count(it) }.filter { it.second > 0 }.map { (kind, n) -> message(765, kind.label(), n) }, " · ")
 
+/** Auch nicht mehr vorhandene Termine zählen, ohne Klartext in der Prüfreferenz zu speichern. */
+internal fun checkCountsText(changes: Collection<Set<SourceChangeKind>>): String =
+    joinMessages(CountOrder.map { kind -> kind to changes.count { kind in it } }.filter { it.second > 0 }
+        .map { (kind, n) -> message(765, kind.label(), n) }, " · ")
+
 /** Anzahl betroffener Kurse (Anzeigeschlüssel wie in der Kursliste; nur zur Beschreibung, nie zur Identität). */
 internal fun SourceChangeSummary.courseCount(): Int = changes.map { SourceBulkSelection.keyOf(it.current) }.distinct().size
 

@@ -201,20 +201,20 @@
     <string name="msg_0197" formatted="false">"Cancel"</string>
     <string name="msg_0198" formatted="false">"Confirm"</string>
     <string name="msg_0199" formatted="false">"{0} · {1}"</string>
-    <string name="msg_0200" formatted="false">"Off by default. Checks course changes when online; no automatic writes or deletes. Power saving may delay checks."</string>
+    <string name="msg_0200" formatted="false">"Off by default. Checks use the course reading range and compare its overlap with the last successful check. No calendar changes. Power saving can delay checks."</string>
     <string name="msg_0201" formatted="false">"Check frequency"</string>
     <string name="msg_0202" formatted="false">"✓ {0}"</string>
     <string name="msg_0203" formatted="false">"Disable update checks"</string>
     <string name="msg_0204" formatted="false">"Enable update checks"</string>
     <string name="msg_0205" formatted="false">"Last check"</string>
     <string name="msg_0206" formatted="false">"Notifications &amp; privacy"</string>
-    <string name="msg_0207" formatted="false">"Possible changes trigger only a generic reminder, without course names, locations, links or contents. Status remains visible in the app without notification permission."</string>
+    <string name="msg_0207" formatted="false">"The public notification shows counts. Expanded private details may show course names and changes. Without notifications you can still check results here."</string>
     <string name="msg_0208" formatted="false">"Not checked yet"</string>
     <string name="msg_0209" formatted="false">"Not run yet"</string>
-    <string name="msg_0210" formatted="false">"Initial read-only fingerprint established"</string>
+    <string name="msg_0210" formatted="false">"Comparison baseline initialized. No alert sent."</string>
     <string name="msg_0211" formatted="false">"No changes detected"</string>
     <string name="msg_0212" formatted="false">"Possible course changes. Open the app and read courses again."</string>
-    <string name="msg_0213" formatted="false">"Check failed; system will retry later"</string>
+    <string name="msg_0213" formatted="false">"Check failed. The last successful baseline is unchanged. Check the source and retry."</string>
     <string name="msg_0214" formatted="false">"Course subscription URL not configured yet"</string>
     <string name="msg_0215" formatted="false">"Cannot open backup file"</string>
     <string name="msg_0216" formatted="false">"Page selection not saved; reselect after restart."</string>
@@ -1047,4 +1047,9 @@
     <string name="msg_1045" formatted="false">"Green classes · {0} min before"</string>
     <string name="msg_1046" formatted="false">"Check required"</string>
     <string name="msg_1047" formatted="false">"The last confirmed write determines the time. Events with unresolved versions are hidden and get no live alert."</string>
+    <string name="msg_1048" formatted="false">"Check now"</string>
+    <string name="msg_1049" formatted="false">"Read {0} to {1} (Berlin, end exclusive)"</string>
+    <string name="msg_1050" formatted="false">"Compared {0} to {1} · {2} affected events"</string>
+    <string name="msg_1051" formatted="false">"Check requested. The system will run it when online."</string>
+    <string name="msg_1052" formatted="false">"Check could not be scheduled. Try again."</string>
 </resources>

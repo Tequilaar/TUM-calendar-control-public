@@ -48,6 +48,22 @@ class StorageCoordinationTest {
         }
     }
 
+    @Test fun addingAWindowPreservesTheExactOriginalOnce() {
+        val original = SourceSnapshotCodec.encode(latest)
+        raw.edit().putString(key, original).commit()
+        val store = SourceSnapshotPreferences(context)
+        val scope = com.tequila.tumcalendarcontrol.sync.SourceReadScope(Instant.EPOCH, Instant.EPOCH.plusSeconds(60), "f".repeat(64))
+        val fresh = latest.copy(latest = latest.latest!!.copy(scope = scope))
+        assertEquals(latest, store.read().required())
+        repeat(2) {
+            assertTrue(store.save(fresh))
+            assertEquals(fresh, SourceSnapshotPreferences(context).read().required())
+            val before = raw.all.filterKeys { it.startsWith("recovery_v1_") }.values.single() as String
+            assertEquals(original, before)
+            assertEquals(latest, SourceSnapshotCodec.read(before).required())
+        }
+    }
+
     @Test fun staleSnapshotCannotUndoAnotherSession() {
         val first = SourceSnapshotPreferences(context)
         val second = SourceSnapshotPreferences(context)

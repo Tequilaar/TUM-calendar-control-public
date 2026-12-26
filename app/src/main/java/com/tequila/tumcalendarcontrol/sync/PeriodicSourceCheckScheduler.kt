@@ -21,7 +21,7 @@ class PeriodicSourceCheckScheduler(context: Context) {
 
     fun apply(settings: SourceCheckSettings) {
         if (!settings.enabled) {
-            workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
+            cancel()
             return
         }
         val request = PeriodicWorkRequest.Builder(
@@ -32,7 +32,10 @@ class PeriodicSourceCheckScheduler(context: Context) {
         workManager.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
-    fun cancel() = workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
+    fun cancel() {
+        workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
+        workManager.cancelUniqueWork(ONCE_WORK_NAME)
+    }
 
     /** Einmalige lesende Prüfung sofort (Schnelleinstellung); der Worker prüft selbst, ob die Prüfung aktiviert ist. */
     fun runOnceNow() {

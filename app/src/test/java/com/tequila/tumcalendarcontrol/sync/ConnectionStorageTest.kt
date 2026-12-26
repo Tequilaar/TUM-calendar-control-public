@@ -148,13 +148,14 @@ class ConnectionStorageTest {
     @Test fun backgroundCannotReplaceMissingKeyOrBaseline() {
         store.save(config)
         val status = SourceCheckSettingsStore(context, cipher)
-        status.recordSuccess("synthetic", Instant.EPOCH)
+        val baseline = SourceCheckBaseline(SourceReadScope(Instant.EPOCH, Instant.EPOCH.plusSeconds(60), sourceDigest("fixture")), emptyMap())
+        status.recordCheck(baseline, Instant.EPOCH)
         val protected = context.getSharedPreferences("source_check_settings", Context.MODE_PRIVATE)
         val previous = protected.all.toMap()
         raw.edit().clear().commit()
         key = null
         assertEquals(StorageStatus.KEY_MISSING, status.readStatus().status)
-        assertTrue(runCatching { status.recordSuccess("other", Instant.EPOCH) }.isFailure)
+        assertTrue(runCatching { status.recordCheck(baseline, Instant.EPOCH.plusSeconds(20)) }.isFailure)
         assertTrue(runCatching { store.save(config) }.isFailure)
         assertEquals(previous, protected.all)
         assertTrue(raw.all.isEmpty())

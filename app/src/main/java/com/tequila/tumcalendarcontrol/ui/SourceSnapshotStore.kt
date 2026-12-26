@@ -17,6 +17,9 @@ import com.tequila.tumcalendarcontrol.sync.IcalSkipReason
 import com.tequila.tumcalendarcontrol.sync.SourceCalendarOccurrence
 import com.tequila.tumcalendarcontrol.sync.SourceInstanceKind
 import com.tequila.tumcalendarcontrol.sync.SINGLE_KEY
+import com.tequila.tumcalendarcontrol.sync.SourceReadScope
+import com.tequila.tumcalendarcontrol.sync.SourceChangeSummary
+import com.tequila.tumcalendarcontrol.sync.SourceChangeKind
 import com.tequila.tumcalendarcontrol.sync.SourceCourseCatalog
 import java.time.Instant
 import java.util.Base64
@@ -30,6 +33,7 @@ data class SavedSourceSnapshot(
     val sourceEventCount: Int,
     val skippedByReason: Map<IcalSkipReason, Int>,
     val occurrences: List<SourceCalendarOccurrence>,
+    val scope: SourceReadScope? = null,
 ) {
     fun toPreview(): IcalReadOnlyPreview {
         val eligible = occurrences.filter(SourceCalendarOccurrence::isEligible)
@@ -41,6 +45,7 @@ data class SavedSourceSnapshot(
             lastManageableEnd = eligible.maxOfOrNull(SourceCalendarOccurrence::endsAt),
             courses = SourceCourseCatalog.from(occurrences),
             occurrences = occurrences,
+            scope = scope,
         )
     }
 
@@ -50,6 +55,7 @@ data class SavedSourceSnapshot(
             sourceEventCount = preview.sourceEventCount,
             skippedByReason = preview.skippedByReason,
             occurrences = preview.occurrences,
+            scope = preview.scope,
         )
     }
 }
@@ -114,7 +120,7 @@ internal class SourceSnapshotPreferences(context: Context) {
         if (SourceSnapshotCodec.read(raw).status != StorageStatus.DAMAGED) return null
         val rows = raw.lineSequence().toList()
         val version = raw.substringBefore('|')
-        if (version !in setOf("v1", "v2") || rows.any { !it.startsWith("$version|") }) return null
+        if (version !in setOf("v1", "v2", "v3") || rows.any { !it.startsWith("$version|") }) return null
         val aliases = rows.filter { it.startsWith("$version|alias|") }
         fun intact(slot: String): SavedSourceSnapshots? {
             val part = rows.filter { it.startsWith("$version|$slot|") }
@@ -155,7 +161,7 @@ internal class SourceSnapshotPreferences(context: Context) {
             if (snapshots == loaded) return true
             val encoded = SourceSnapshotCodec.encode(snapshots)
             if (SourceSnapshotCodec.read(encoded).value == null) return false
-            val upgrading = raw?.startsWith("v1|") == true && encoded.startsWith("v2|")
+            val upgrading = raw != null && raw.substringBefore('|') != encoded.substringBefore('|')
             val saved = if (upgrading) {
                 com.tequila.tumcalendarcontrol.sync.preserveAndReplace(preferences, KEY, checkNotNull(raw), encoded)
             } else runCatching { preferences.edit().putString(KEY, encoded).commit() }.getOrDefault(false)
@@ -180,6 +186,7 @@ internal class SourceSnapshotPreferences(context: Context) {
 internal object SourceSnapshotCodec {
     private const val LEGACY = "v1"
     private const val TYPED = "v2"
+    private const val SCOPED = "v3"
     private const val ALIAS = "alias"
     private const val LATEST = "latest"
     private const val PREVIOUS = "previous"
@@ -191,7 +198,11 @@ internal object SourceSnapshotCodec {
         val typed = snapshots.singleAliases.isNotEmpty() || listOfNotNull(snapshots.latest, snapshots.previous).any { slot ->
             slot.occurrences.any { it.kind != SourceInstanceKind.LEGACY }
         }
-        val version = if (typed) TYPED else LEGACY
+        val version = when {
+            snapshots.latest?.scope != null || snapshots.previous?.scope != null -> SCOPED
+            typed -> TYPED
+            else -> LEGACY
+        }
         add(listOf(version, ACTIVE, snapshots.activeSlot.name).joinToString("|"))
         snapshots.singleAliases.toSortedMap().forEach { (uid, key) ->
             add(listOf(version, ALIAS, encodeField(uid), encodeField(key)).joinToString("|"))
@@ -205,17 +216,18 @@ internal object SourceSnapshotCodec {
         if (raw == null) return StorageRead.initial(SavedSourceSnapshots())
         if (raw.isBlank()) return StorageRead.failed(StorageStatus.DAMAGED)
         val version = raw.substringBefore('|')
-        if (version !in setOf(LEGACY, TYPED) || raw.lineSequence().any { it.substringBefore('|') != version }) {
+        if (version !in setOf(LEGACY, TYPED, SCOPED) || raw.lineSequence().any { it.substringBefore('|') != version }) {
             return StorageRead.failed(StorageStatus.UNSUPPORTED)
         }
-        if (version == TYPED && raw.lineSequence().any {
+        if (version != LEGACY && raw.lineSequence().any {
                 val fields = it.split('|')
                 when (fields.getOrNull(1)) {
                     ACTIVE -> fields.size > 3
                     ALIAS -> fields.size > 4
                     LATEST, PREVIOUS -> when (fields.getOrNull(2)) {
                         OCCURRENCE -> fields.size > 11 || (fields.size == 11 && SourceInstanceKind.entries.none { kind -> kind.name == fields[10] })
-                        "meta", SKIP -> fields.size > 5
+                        "meta" -> fields.size > (if (version == SCOPED) 6 else 5)
+                        SKIP -> fields.size > 5
                         else -> true
                     }
                     else -> true
@@ -251,7 +263,7 @@ internal object SourceSnapshotCodec {
     fun decode(encoded: String?): SavedSourceSnapshots = runCatching {
         if (encoded.isNullOrBlank()) return SavedSourceSnapshots()
         val rows = encoded.lineSequence().filter(String::isNotBlank).map { it.split("|") }.toList()
-        require(rows.firstOrNull()?.firstOrNull() in setOf(LEGACY, TYPED))
+        require(rows.firstOrNull()?.firstOrNull() in setOf(LEGACY, TYPED, SCOPED))
         val aliases = rows.filter { it.getOrNull(1) == ALIAS }.associate { row ->
             decodeField(row.requireField(2)) to decodeField(row.requireField(3))
         }
@@ -263,7 +275,8 @@ internal object SourceSnapshotCodec {
     }.getOrElse { SavedSourceSnapshots() }
 
     private fun encodeSnapshot(version: String, slot: String, snapshot: SavedSourceSnapshot): List<String> = buildList {
-        add(listOf(version, slot, "meta", snapshot.capturedAt.toEpochMilli(), snapshot.sourceEventCount).joinToString("|"))
+        val meta = listOf(version, slot, "meta", snapshot.capturedAt.toEpochMilli(), snapshot.sourceEventCount).joinToString("|")
+        add(if (version == SCOPED) meta + "|" + snapshot.scope?.encode().orEmpty() else meta)
         snapshot.skippedByReason.toSortedMap(compareBy(IcalSkipReason::name)).forEach { (reason, count) ->
             add(listOf(version, slot, SKIP, reason.name, count).joinToString("|"))
         }
@@ -273,7 +286,7 @@ internal object SourceSnapshotCodec {
                     version, slot, OCCURRENCE, encodeField(occurrence.sourceUid), encodeField(occurrence.instanceKey),
                     encodeField(occurrence.title), occurrence.startsAt.toEpochMilli(), occurrence.endsAt.toEpochMilli(),
                     if (occurrence.isCancelled) "1" else "0", encodeField(occurrence.location),
-                ).joinToString("|") + if (version == TYPED) "|" + occurrence.kind.name else "",
+                ).joinToString("|") + if (version != LEGACY) "|" + occurrence.kind.name else "",
             )
         }
     }
@@ -293,12 +306,13 @@ internal object SourceSnapshotCodec {
                 endsAt = Instant.ofEpochMilli(row.requireField(7).toLong()),
                 isCancelled = row.requireField(8) == "1",
                 location = decodeField(row.getOrNull(9) ?: error(message(653))),
-                kind = if (row.first() == TYPED) SourceInstanceKind.valueOf(row.requireField(10)) else SourceInstanceKind.LEGACY,
+                kind = if (row.first() != LEGACY) SourceInstanceKind.valueOf(row.requireField(10)) else SourceInstanceKind.LEGACY,
             )
         }
         return SavedSourceSnapshot(
             capturedAt = Instant.ofEpochMilli(meta.requireField(3).toLong()),
             sourceEventCount = meta.requireField(4).toInt(),
+            scope = meta.getOrNull(5)?.takeIf { it.isNotBlank() }?.let(SourceReadScope::decode),
             skippedByReason = skipped,
             occurrences = occurrences,
         )
@@ -328,22 +342,18 @@ data class SourceSnapshotDifference(
 
 internal object SourceSnapshotDifferenceModel {
     fun compare(previous: SavedSourceSnapshot, latest: SavedSourceSnapshot): SourceSnapshotDifference {
-        val previousByIdentity = previous.occurrences.associateBy { it.identity }
-        val latestByIdentity = latest.occurrences.associateBy { it.identity }
-        val added = latestByIdentity.keys - previousByIdentity.keys
-        val removed = previousByIdentity.keys - latestByIdentity.keys
-        val changed = latestByIdentity.keys.intersect(previousByIdentity.keys).count { key ->
-            val old = previousByIdentity.getValue(key)
-            latestByIdentity.getValue(key).copy(kind = old.kind) != old
-        }
+        val changes = SourceChangeSummary.between(previous.occurrences, latest.occurrences, previous.scope, latest.scope)
+        val added = changes.changes.filter { SourceChangeKind.ADDED in it.kinds }.mapTo(mutableSetOf()) { it.identity }
+        val removed = changes.count(SourceChangeKind.REMOVED)
+        val changed = changes.changes.size - added.size - removed
         val previousUids = previous.occurrences.map(SourceCalendarOccurrence::sourceUid).toSet()
         val previousTitles = previous.occurrences.map { CourseDisplayGroupModel.titleGroupingKey(it.title) }.toSet()
         val addedCourseFirsts = latest.occurrences
-            .filter { it.sourceUid !in previousUids }
+            .filter { it.identity in added && it.sourceUid !in previousUids }
             .distinctBy(SourceCalendarOccurrence::sourceUid)
         return SourceSnapshotDifference(
             addedOccurrenceCount = added.size,
-            removedOccurrenceCount = removed.size,
+            removedOccurrenceCount = removed,
             changedOccurrenceCount = changed,
             sameTitleNewCourseCount = addedCourseFirsts.count { CourseDisplayGroupModel.titleGroupingKey(it.title) in previousTitles },
             newTitleCourseCount = addedCourseFirsts.count { CourseDisplayGroupModel.titleGroupingKey(it.title) !in previousTitles },

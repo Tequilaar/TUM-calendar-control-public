@@ -1,7 +1,7 @@
 /*
  * Aufgabe: Standardmäßig deaktivierte lesende Hintergrundprüfung und Status bedienen (neues Erscheinungsbild).
  * Ein-/Ausgabe: Prüfeinstellungen und Status -> ausdrücklich betätigte Einstellungs-/Prüfabsichten.
- * Nebenwirkungen: Keine externen Aktionen; Einstellungen über bestehenden Zustandsaufruf.
+ * Nebenwirkungen: Einstellungen über den Zustand, Sofortprüfung über die vorhandene einmalige WorkManager-Aufgabe.
  * Nicht zuständig: Quelleninhalt, automatische Synchronisierung, Kalenderausgabe, Google-Autorisierung oder Bereichskonfiguration.
  */
 package com.tequila.tumcalendarcontrol.ui
@@ -33,6 +33,7 @@ private val TextInset = Modifier.padding(horizontal = 4.dp)
 @Composable
 fun BackgroundCheckScreen(state: CalendarControlState) {
     val settings = state.sourceCheckSettings
+    val context = androidx.compose.ui.platform.LocalContext.current
     DesignPage(contentTag = "background-content") {
         DesignText(tr(message(200)), 13, TextInset)
         DesignSection(tr(message(201)), TextInset)
@@ -42,9 +43,24 @@ fun BackgroundCheckScreen(state: CalendarControlState) {
         DesignPillButton(tr(if (settings.enabled) message(203) else message(204)), Modifier.testTag("background-toggle"), primary = !settings.enabled) {
             state.updateSourceCheck(!settings.enabled)
         }
+        if (settings.enabled && state.privateSyncConfiguration.hasTumSubscription) {
+            DesignPillButton(tr(message(1048)), Modifier.testTag("background-now"), primary = false) {
+                val scheduled = runCatching { com.tequila.tumcalendarcontrol.sync.PeriodicSourceCheckScheduler(context).runOnceNow() }
+                state.feedback = message(if (scheduled.isSuccess) 1051 else 1052)
+            }
+        }
         DesignFrostCard(Modifier.testTag("background-status")) {
             DesignSection(tr(message(205)))
-            DesignText(tr(state.sourceCheckStatus.toUserSummary()), 14)
+            val status = state.sourceCheckStatus
+            DesignText(tr(status.toUserSummary()), 14)
+            val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Europe/Berlin"))
+            status.scope?.let { window ->
+                DesignText(tr(message(1049, formatter.format(window.from), formatter.format(window.until))), 12, muted = true)
+            }
+            status.compared?.let { window ->
+                DesignText(tr(message(1050, formatter.format(window.from), formatter.format(window.until), status.affected)),
+                    12, Modifier.testTag("background-compared"), muted = true)
+            }
         }
         DesignNote(tr(message(206)), tr(message(207)))
         state.feedback?.let { DesignText(tr(it), 12, TextInset, muted = true) }
@@ -52,7 +68,7 @@ fun BackgroundCheckScreen(state: CalendarControlState) {
 }
 
 private fun SourceCheckStatus.toUserSummary(): String {
-    val time = checkedAt?.atZone(ZoneId.systemDefault())?.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) ?: message(208)
+    val time = checkedAt?.atZone(ZoneId.of("Europe/Berlin"))?.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) ?: message(208)
     val resultText = when (result) {
         SourceCheckResult.NEVER -> message(209)
         SourceCheckResult.INITIAL -> message(210)

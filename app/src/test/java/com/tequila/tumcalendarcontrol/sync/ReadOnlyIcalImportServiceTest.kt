@@ -84,6 +84,22 @@ class ReadOnlyIcalImportServiceTest {
         override fun get(uri: URI, connectTimeoutMillis: Int, readTimeoutMillis: Int, maxBytes: Int): IcalHttpResponse = response(uri)
     }
 
+    @Test fun explicitBerlinDaysEmptyWindowAndDstBoundaries() {
+        val service = ReadOnlyIcalImportService(
+            fetcher = HttpsIcalSourceFetcher(transport = FakeTransport { IcalHttpResponse(200, syntheticCalendar().toByteArray()) }),
+            clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+        )
+        fun day(raw: String) = java.time.LocalDate.parse(raw).let { SourceOutputDateWindow(it, it) }
+        fun read(raw: String) = (service.preview("https://synthetic.example.test/calendar", day(raw))
+            as IcalReadOnlyImportResult.Success).preview.occurrences
+        assertEquals(1, read("2026-09-14").size)
+        assertTrue(read("2026-09-16").isEmpty())
+        val spring = checkNotNull(sourceReadBounds(day("2026-03-29"), Instant.EPOCH))
+        val autumn = checkNotNull(sourceReadBounds(day("2026-10-25"), Instant.EPOCH))
+        assertEquals(23L, java.time.Duration.between(spring.first, spring.second).toHours())
+        assertEquals(25L, java.time.Duration.between(autumn.first, autumn.second).toHours())
+    }
+
     private fun syntheticCalendar(): String = """
         BEGIN:VCALENDAR
         VERSION:2.0

@@ -22,6 +22,7 @@ data class IcalReadOnlyPreview(
     val courses: List<SourceCourse>,
     /** Synchronisierungskandidaten; nach ausdrücklichem Behalten UID, Instanz und Anzeige privat speicherbar, niemals in Logs, Plänen oder Git. */
     val occurrences: List<SourceCalendarOccurrence> = emptyList(),
+    val scope: SourceReadScope? = null,
 )
 
 sealed interface IcalReadOnlyImportResult {
@@ -66,6 +67,7 @@ class ReadOnlyIcalImportService(
                 lastManageableEnd = eligible.maxOfOrNull(SourceCalendarOccurrence::endsAt),
                 courses = courses,
                 occurrences = occurrences,
+                scope = SourceReadScope(bounds.first, bounds.second, sourceDigest(url)),
             ),
         )
     }

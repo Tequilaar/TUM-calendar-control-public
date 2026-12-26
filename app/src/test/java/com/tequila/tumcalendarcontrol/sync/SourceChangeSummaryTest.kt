@@ -14,6 +14,9 @@ import org.junit.Test
 
 class SourceChangeSummaryTest {
     private val base = Instant.parse("2026-10-05T08:00:00Z")
+    private fun scope(from: Long, until: Long) =
+        SourceReadScope(base.plusSeconds(from * 86_400), base.plusSeconds(until * 86_400), sourceDigest("fixture"))
+
     private fun occ(uid: String, inst: String, day: Long, title: String = "Synthetik $uid", location: String = "Raum A", cancelled: Boolean = false, shift: Long = 0) =
         SourceCalendarOccurrence(uid, inst, title, base.plusSeconds(day * 86_400 + shift), base.plusSeconds(day * 86_400 + shift + 5_400), cancelled, location)
 
@@ -57,11 +60,21 @@ class SourceChangeSummaryTest {
         assertEquals(0, summary.affecting(setOf(SourceOccurrenceIdentity("x", "1"))))
     }
 
+    @Test fun actualSharedWindowIncludesFirstAndLastChangesEvenWhenEmptyBefore() {
+        val middle = occ("middle", "1", 1)
+        val all = listOf(occ("first", "1", 0), middle, occ("last", "1", 2))
+        fun compare(before: List<SourceCalendarOccurrence>, after: List<SourceCalendarOccurrence>) =
+            SourceChangeSummary.between(before, after, scope(0, 3), scope(0, 3))
+        assertEquals(2, compare(listOf(middle), all).count(SourceChangeKind.ADDED))
+        assertEquals(3, compare(emptyList(), all).count(SourceChangeKind.ADDED))
+        assertEquals(3, compare(all, emptyList()).count(SourceChangeKind.REMOVED))
+    }
+
     /** Gespeicherte Lesung deckt Tag 0–3 ab, Hintergrundlesung Tag 2–9: neu/entfallen nur in Tag 2–3. */
     @Test fun `gemeinsamer Zeitraum begrenzt neu und entfallen`() {
         val saved = listOf(occ("a", "0", 0), occ("a", "2", 2), occ("a", "3", 3))
         val read = listOf(occ("a", "2", 2, shift = 300), occ("b", "3", 3), occ("a", "9", 9))
-        val summary = SourceChangeSummary.between(saved, read, restrictToCommonSpan = true)
+        val summary = SourceChangeSummary.between(saved, read, scope(0, 4), scope(2, 10))
         assertEquals(setOf(SourceChangeKind.TIME), summary.kindsOf(SourceOccurrenceIdentity("a", "2")))
         assertEquals(setOf(SourceChangeKind.ADDED), summary.kindsOf(SourceOccurrenceIdentity("b", "3")))
         assertEquals(setOf(SourceChangeKind.REMOVED), summary.kindsOf(SourceOccurrenceIdentity("a", "3")))
@@ -71,7 +84,7 @@ class SourceChangeSummaryTest {
     }
 
     @Test fun `ohne gemeinsamen Zeitraum nur gemeinsame Termine vergleichen`() {
-        val summary = SourceChangeSummary.between(listOf(occ("a", "0", 0)), listOf(occ("b", "9", 9)), restrictToCommonSpan = true)
+        val summary = SourceChangeSummary.between(listOf(occ("a", "0", 0)), listOf(occ("b", "9", 9)), scope(0, 1), scope(9, 10))
         assertTrue(summary.isEmpty)
     }
 }
