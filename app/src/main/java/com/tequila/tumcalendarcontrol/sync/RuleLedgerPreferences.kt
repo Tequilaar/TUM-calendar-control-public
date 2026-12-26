@@ -9,11 +9,23 @@ package com.tequila.tumcalendarcontrol.sync
 import android.content.Context
 import android.content.SharedPreferences
 
-class RuleLedgerPreferences internal constructor(private val preferences: SharedPreferences) {
-    constructor(context: Context) : this(context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE))
+class RuleLedgerPreferences(context: Context) {
+    private val app = context.applicationContext
+    private val preferences = app.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+    private val receipts = app.getSharedPreferences("course_overrides", Context.MODE_PRIVATE)
 
+    /** Nach Prozessende gilt der vorgemerkte Stand genau dann, wenn die zweite Datei ihn quittiert hat. */
     internal fun read(): StorageRead<RuleLedger> = synchronized(LOCK) {
-        storageRead { RuleLedgerCodec.read(preferences.getString(KEY_DATA, null)) }
+        storageRead {
+            val current = RuleLedgerCodec.read(preferences.getString(KEY_DATA, null))
+            if (current.value == null) return@storageRead current
+            val pending = preferences.getString(PENDING, null)
+            val ticket = preferences.getString(TICKET, null)
+            if (pending == null && ticket == null) return@storageRead current
+            if (pending == null || ticket.isNullOrBlank()) return@storageRead StorageRead.failed(StorageStatus.DAMAGED)
+            val candidate = RuleLedgerCodec.read(pending)
+            if (candidate.value == null || ticket == receipts.getString(RECEIPT, null)) candidate else current
+        }
     }
 
     fun load(): RuleLedger = read().required()
@@ -21,13 +33,30 @@ class RuleLedgerPreferences internal constructor(private val preferences: Shared
     fun save(ledger: RuleLedger): Boolean = synchronized(LOCK) { saveUnlocked(ledger) }
 
     /** Eine veraltete Oberflächenkopie darf neuere Zuordnungen oder Ergebnisse nicht ersetzen. */
-    fun saveBusinessState(ledger: RuleLedger, savePresentations: () -> Boolean): RuleLedger? = synchronized(LOCK) {
+    fun saveBusinessState(ledger: RuleLedger, savePresentations: (String) -> Boolean): RuleLedger? = synchronized(LOCK) {
         val before = read().value ?: return@synchronized null
+        if (preferences.contains(PENDING) && !saveUnlocked(before)) return@synchronized null
         val merged = ledger.copy(mappings = before.mappings, lastSummary = before.lastSummary)
-        if (!saveUnlocked(merged)) return@synchronized null
-        if (runCatching { savePresentations() }.getOrDefault(false)) return@synchronized merged
-        if (!saveUnlocked(before)) throw StorageBlocked(StorageStatus.UNAVAILABLE)
-        null
+        val encoded = RuleLedgerCodec.encode(merged)
+        if (RuleLedgerCodec.decodeOrNull(encoded) == null) return@synchronized null
+        val ticket = java.util.UUID.randomUUID().toString()
+        val prepared = preferences.edit().putString(PENDING, encoded).putString(TICKET, ticket)
+        if (!prepared.commit()) return@synchronized null
+        if (!runCatching { savePresentations(ticket) }.getOrDefault(false)) {
+            preferences.edit().remove(PENDING).remove(TICKET).commit()
+            return@synchronized null
+        }
+        // Bei unterbrochenem Abschluss bleibt das quittierte Paar für den Neustart lesbar.
+        if (saveUnlocked(merged) || receipts.getString(RECEIPT, null) == ticket) merged else null
+    }
+
+    /** Nur Ausgabefelder aus dem Rückruf übernehmen. Neuere fachliche Bearbeitungen bleiben erhalten. */
+    internal fun saveOutput(expected: List<StoredEventMapping>, result: RuleLedger): Boolean = synchronized(LOCK) {
+        val latest = read().value ?: return@synchronized false
+        fun persisted(items: List<StoredEventMapping>) = RuleLedgerCodec.encode(RuleLedger(mappings = items))
+        val current = persisted(latest.mappings)
+        if (current != persisted(expected) && current != persisted(result.mappings)) return@synchronized false
+        saveUnlocked(latest.copy(mappings = result.mappings, lastSummary = result.lastSummary))
     }
 
     /** Nach erfolgreichem externem Schritt keine Regeln aus älteren Arbeitsspeicherkopien speichern. */
@@ -40,21 +69,27 @@ class RuleLedgerPreferences internal constructor(private val preferences: Shared
     /** Validierung auch im letzten Schreibpfad. Die erste v1-Kopie bleibt bei Wiederholung erhalten. */
     private fun saveUnlocked(ledger: RuleLedger): Boolean = runCatching {
         val raw = preferences.getString(KEY_DATA, null)
-        if (RuleLedgerCodec.read(raw).value == null) return false
+        if (read().value == null) return false
         val encoded = RuleLedgerCodec.encode(ledger)
         val checked = RuleLedgerCodec.decodeOrNull(encoded) ?: return false
         if (RuleLedgerCodec.encode(checked) != encoded) return false
-        if (raw == encoded) return true
+        if (raw == encoded && !preferences.contains(PENDING)) return true
         if (raw?.lineSequence()?.firstOrNull() == "v1" && !preferences.contains(V1_COPY)) {
             if (!preferences.edit().putString(V1_COPY, raw).commit()) return false
         }
         // commit(false) kann den In-Memory-Wert bereits geändert haben.
-        if (runCatching { preferences.edit().putString(KEY_DATA, encoded).commit() }.getOrDefault(false)) return true
-        preferences.edit().putString(KEY_DATA, raw).commit()
+        val oldPending = preferences.getString(PENDING, null)
+        val oldTicket = preferences.getString(TICKET, null)
+        val update = preferences.edit().putString(KEY_DATA, encoded).remove(PENDING).remove(TICKET)
+        if (runCatching { update.commit() }.getOrDefault(false)) return true
+        preferences.edit().putString(KEY_DATA, raw).putString(PENDING, oldPending).putString(TICKET, oldTicket).commit()
         false
     }.getOrDefault(false)
 
     private companion object {
+        const val PENDING = "pending_ledger_v1"
+        const val TICKET = "pending_ticket_v1"
+        const val RECEIPT = "ledger_receipt_v1"
         const val FILE_NAME = "rule_ledger"
         const val KEY_DATA = "serialized_ledger"
         const val V1_COPY = "before_v2"

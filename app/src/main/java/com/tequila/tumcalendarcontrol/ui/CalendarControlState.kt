@@ -134,7 +134,7 @@ class CalendarControlState(
 
     /** Benutzerdaten vor beobachtbarem Zustand synchron speichern; keine halben Regeln/Favoriten bei Fehler. */
     internal fun commitUserData(nextLedger: RuleLedger = ruleLedger, nextCourses: List<Course> = courses): Boolean {
-        val committedLedger = userDataPersistence.commit(nextLedger, nextCourses)
+        val committedLedger = runCatching { userDataPersistence.commit(nextLedger, nextCourses) }.getOrNull()
         if (committedLedger == null) {
             feedback = message(244)
             return false

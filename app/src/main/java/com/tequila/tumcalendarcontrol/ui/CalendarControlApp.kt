@@ -76,15 +76,25 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         return
     }
     val courseOverridePreferences = remember(context) { CourseOverridePreferences(context) }
+    val displayRead = remember(context, readAttempt) { courseOverridePreferences.read() }
+    if (displayRead.value == null) {
+        StorageRecovery(language, displayRead.status) { readAttempt++ }
+        return
+    }
     val userDataPersistence = remember(ruleLedgerPreferences, courseOverridePreferences) {
         UserDataPersistence { ledger, courses ->
-            ruleLedgerPreferences.saveBusinessState(ledger) { courseOverridePreferences.save(courses) }
+            ruleLedgerPreferences.saveBusinessState(ledger) { ticket -> courseOverridePreferences.save(courses, ticket) }
         }
     }
     val sourceCheckSettingsStore = remember(context) { SourceCheckSettingsStore(context) }
     val periodicSourceCheckScheduler = remember(context) { PeriodicSourceCheckScheduler(context) }
     val sourceSnapshotPreferences = remember(context) { SourceSnapshotPreferences(context) }
-    val initialSourceSnapshots = remember(context) { sourceSnapshotPreferences.load() }
+    val snapshotRead = remember(context, readAttempt) { sourceSnapshotPreferences.read() }
+    if (snapshotRead.value == null) {
+        StorageRecovery(language, snapshotRead.status) { readAttempt++ }
+        return
+    }
+    val initialSourceSnapshots = snapshotRead.required()
     val readOnlyIcalImportService = remember { ReadOnlyIcalImportService() }
     val googleAuthorizationCoordinator = remember(context) { GoogleAuthorizationCoordinator(context) }
     val platformManagedSyncRunner = remember(context) { PlatformManagedSyncRunner(context.applicationContext) }
@@ -98,7 +108,7 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             initialRuleLedger = ledgerRead.required(),
             initialSourceCheckSettings = sourceCheckSettingsStore.loadSettings(),
             initialSourceCheckStatus = sourceCheckSettingsStore.loadStatus(),
-            initialCoursePresentations = courseOverridePreferences.loadPresentations(),
+            initialCoursePresentations = displayRead.required(),
             initialSourceSnapshots = initialSourceSnapshots,
             userDataPersistence = userDataPersistence,
         ).also {
@@ -108,7 +118,7 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             session.state = it
         }
     }
-    var privateConfigurationInitialized by remember { mutableStateOf(false) }
+    var lastConfiguration by remember { mutableStateOf(connectionRead.required()) }
     val localCalendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         state.resolveLocalCalendarPermission(
             grants[Manifest.permission.READ_CALENDAR] == true && grants[Manifest.permission.WRITE_CALENDAR] == true,
@@ -154,14 +164,23 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
     LaunchedEffect(state.syncDestinations) { syncDestinationPreferences.save(state.syncDestinations) }
     LaunchedEffect(state.calendarReminderMinutes) { calendarReminderPreferences.save(state.calendarReminderMinutes) }
     LaunchedEffect(state.privateSyncConfiguration) {
-        if (privateConfigurationInitialized) runCatching { privateSyncConfigurationStore.save(state.privateSyncConfiguration) }
-            .onFailure { state.feedback = message(217) }
-        else privateConfigurationInitialized = true
+        val edited = state.privateSyncConfiguration
+        if (edited != lastConfiguration) runCatching {
+            privateSyncConfigurationStore.save(edited, expected = lastConfiguration)
+            lastConfiguration = edited
+        }.onFailure {
+            state.invalidateWritePreview()
+            state.feedback = message(217)
+        }
     }
     LaunchedEffect(state.sourceCheckSettings) { sourceCheckSettingsStore.saveSettings(state.sourceCheckSettings) }
-    LaunchedEffect(state.savedSourceSnapshots) { sourceSnapshotPreferences.save(state.savedSourceSnapshots) }
+    LaunchedEffect(state.savedSourceSnapshots) {
+        if (!sourceSnapshotPreferences.save(state.savedSourceSnapshots)) {
+            state.invalidateWritePreview()
+            state.feedback = message(957)
+        }
+    }
     LaunchedEffect(Unit) {
-        sourceSnapshotPreferences.recoveryNotice?.let { state.feedback = it }
         state.refreshLocalCalendarPermission(
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED,
@@ -207,8 +226,9 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         sourceReadCoordinator.start(privateUrl) { completion ->
             Log.i(SourceReadLogTag, "stage=${completion.stage} token=$requestToken elapsedMs=${completion.elapsedMillis}")
             mainHandler.post {
-                state.resolveSourcePreview(requestToken, completion.result)
-                sourceSnapshotPreferences.save(state.savedSourceSnapshots)
+                if (session.state === state && requestToken == state.sourceReadToken) {
+                    state.resolveSourcePreview(requestToken, completion.result)
+                }
             }
             sourceReadCoordinator.close()
         }
@@ -249,15 +269,21 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         Thread {
             val startedAt = SystemClock.elapsedRealtime()
             val outcome = runCatching {
+                // Keine Ausgabe aus einem nicht gespeicherten oder fremden Stand.
+                sourceSnapshotPreferences.requireUnchanged(state.savedSourceSnapshots)
+                courseOverridePreferences.read().required()
                 if (rollback) platformManagedSyncRunner.rollback(mappings, targets, configuration, googleToken, state.currentManagedCleanupScope())
                 else platformManagedSyncRunner.execute(desired, mappings, targets, configuration, googleToken, control!!)
             }
             // Nur Dauer und Zähler (keine Inhalte), um die Schreibgeschwindigkeit auf dem Gerät zu messen.
             outcome.onSuccess { Log.i(WriteTimingLog.TAG, WriteTimingLog.line(it.result, SystemClock.elapsedRealtime() - startedAt, rollback)) }
             Handler(Looper.getMainLooper()).post {
+                if (session.state !== state || !state.managedSyncInProgress || token != state.currentManagedOperationToken()) return@post
                 outcome.onSuccess {
+                    lastConfiguration = it.configuration
                     state.resolveManagedOperation(token, it.result, it.configuration)
-                    if (!ruleLedgerPreferences.save(state.ruleLedger)) {
+                    if (!ruleLedgerPreferences.saveOutput(mappings, state.ruleLedger)) {
+                        state.invalidateWritePreview()
                         state.feedback = message(218)
                     }
                     // Widgets zeigen geschriebene Termine: nach gespeicherter Ausgabe/Bereinigung neu zeichnen.
@@ -286,10 +312,10 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         Thread {
             val result = runCatching { platformManagedSyncRunner.readCleanupCatalog(mappings, targets, configuration, accessToken) }.getOrNull()
             Handler(Looper.getMainLooper()).post {
-                state.resolveCleanupCatalogRead(token, result)
-                if (result != null && !ruleLedgerPreferences.save(state.ruleLedger)) {
-                    state.feedback = message(221)
-                }
+                if (session.state !== state || token != state.cleanupCatalogReadToken || state.cleanupCatalogReadTargets.isEmpty()) return@post
+                val saved = result == null || ruleLedgerPreferences.saveOutput(mappings, state.ruleLedger.copy(mappings = result.mappings))
+                state.resolveCleanupCatalogRead(token, result.takeIf { saved })
+                if (!saved) state.feedback = message(221)
             }
         }.start()
     }

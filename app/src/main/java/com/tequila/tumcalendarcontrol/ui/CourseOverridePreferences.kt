@@ -9,6 +9,9 @@ package com.tequila.tumcalendarcontrol.ui
 import com.tequila.tumcalendarcontrol.i18n.message
 
 import android.content.Context
+import com.tequila.tumcalendarcontrol.sync.StorageRead
+import com.tequila.tumcalendarcontrol.sync.StorageStatus
+import com.tequila.tumcalendarcontrol.sync.storageRead
 import com.tequila.tumcalendarcontrol.domain.Course
 import com.tequila.tumcalendarcontrol.domain.CourseLocalOverride
 import com.tequila.tumcalendarcontrol.domain.CourseMeetingTime
@@ -26,12 +29,26 @@ class CourseOverridePreferences(context: Context) {
     }
 
     /** Nur lokale Anzeigemetadaten zurückgeben; keine Quelltitel oder iCal-Inhalte in Präferenzen. */
+    internal fun read(): StorageRead<Map<String, CoursePresentation>> = storageRead {
+        val fields = preferences.all.keys - TRANSACTION
+        if (fields.isEmpty()) return@storageRead StorageRead.initial(emptyMap())
+        if (fields.any { courseIdFromKey(it) == null }) return@storageRead StorageRead.failed(StorageStatus.UNSUPPORTED)
+        val data = runCatching { loadPresentations() }.getOrElse { return@storageRead StorageRead.failed(StorageStatus.DAMAGED) }
+        StorageRead.valid(data, data.isEmpty())
+    }
+
     fun loadPresentations(): Map<String, CoursePresentation> = preferences.all.keys
         .mapNotNull(::courseIdFromKey)
         .toSet()
         .associateWith(::presentationFor)
 
-    fun save(courses: List<Course>): Boolean = preferences.edit().also { editor ->
+    /** Quittung und Anzeigeänderungen landen gemeinsam in derselben Datei. */
+    fun save(courses: List<Course>, transaction: String? = null): Boolean {
+        if (read().value == null) return false
+        val before = preferences.all
+        val editor = preferences.edit()
+        if (transaction != null) editor.putString(TRANSACTION, transaction)
+        editor.apply {
             courses.forEach { course ->
                 editor.putBoolean(key(course.id, "favorite"), course.isFavorite)
                 editor.putString(key(course.id, "title"), course.localOverride.title)
@@ -45,7 +62,20 @@ class CourseOverridePreferences(context: Context) {
                     editor.putInt(key(course.id, "end_minute"), time.endMinute)
                 } ?: removeMeetingTime(editor, course.id)
             }
-        }.commit()
+        }
+        if (runCatching { editor.commit() }.getOrDefault(false)) return true
+        val restore = preferences.edit()
+        (preferences.all.keys - before.keys).forEach { restore.remove(it) }
+        before.forEach { (key, value) ->
+            when (value) {
+                is Boolean -> restore.putBoolean(key, value)
+                is Int -> restore.putInt(key, value)
+                is String -> restore.putString(key, value)
+            }
+        }
+        restore.commit()
+        return false
+    }
 
     private fun presentationFor(courseId: String): CoursePresentation = CoursePresentation(
         isFavorite = preferences.takeIf { it.contains(key(courseId, "favorite")) }
@@ -71,11 +101,16 @@ class CourseOverridePreferences(context: Context) {
     }
 
     private fun key(courseId: String, field: String) = "course_override_${(courseId)}_${(field)}"
-    private fun meetingTime(courseId: String): CourseMeetingTime? = runCatching {
-        val weekday = preferences.getString(key(courseId, "weekday"), null) ?: return null
-        CourseMeetingTime(CourseWeekday.valueOf(weekday), preferences.getInt(key(courseId, "start_hour"), -1), preferences.getInt(key(courseId, "start_minute"), -1), preferences.getInt(key(courseId, "end_hour"), -1), preferences.getInt(key(courseId, "end_minute"), -1))
-    }.getOrNull()
+    private fun meetingTime(courseId: String): CourseMeetingTime? {
+        val weekday = preferences.getString(key(courseId, "weekday"), null)
+        if (weekday == null) {
+            require(listOf("start_hour", "start_minute", "end_hour", "end_minute").none { preferences.contains(key(courseId, it)) })
+            return null
+        }
+        return CourseMeetingTime(CourseWeekday.valueOf(weekday), preferences.getInt(key(courseId, "start_hour"), -1), preferences.getInt(key(courseId, "start_minute"), -1), preferences.getInt(key(courseId, "end_hour"), -1), preferences.getInt(key(courseId, "end_minute"), -1))
+    }
     private companion object {
+        const val TRANSACTION = "ledger_receipt_v1"
         const val FILE_NAME = "course_overrides"
         val FIELDS = setOf("favorite", "title", "schedule", "location", "weekday", "start_hour", "start_minute", "end_hour", "end_minute")
     }

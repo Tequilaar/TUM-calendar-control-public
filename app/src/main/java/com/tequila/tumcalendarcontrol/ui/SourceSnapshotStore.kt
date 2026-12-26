@@ -9,6 +9,9 @@ package com.tequila.tumcalendarcontrol.ui
 import com.tequila.tumcalendarcontrol.i18n.message
 
 import android.content.Context
+import com.tequila.tumcalendarcontrol.sync.StorageRead
+import com.tequila.tumcalendarcontrol.sync.StorageStatus
+import com.tequila.tumcalendarcontrol.sync.storageRead
 import com.tequila.tumcalendarcontrol.sync.IcalReadOnlyPreview
 import com.tequila.tumcalendarcontrol.sync.IcalSkipReason
 import com.tequila.tumcalendarcontrol.sync.SourceCalendarOccurrence
@@ -69,42 +72,59 @@ data class SavedSourceSnapshots(
     }
 }
 
-/** Private Präferenzfelder Base64-kodieren; Kursinhalt darf nicht Teil des Präferenzschlüssels werden. */
+/** Ursprungsdaten beim Lesen nie ändern. Speichern nur über die zuletzt gelesene Revision. */
 internal class SourceSnapshotPreferences(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
     private var loaded: SavedSourceSnapshots? = null
+    private var revision: String? = null
     val hasStoredData: Boolean get() = preferences.contains(KEY)
-    var recoveryNotice: String? = null
-        private set
 
-    fun load(): SavedSourceSnapshots {
-        val raw = preferences.getString(KEY, null)
-        val decoded = SourceSnapshotCodec.decode(raw)
-        if (raw != null && SourceSnapshotCodec.encode(decoded) != raw) {
-            // Einzige wiederherstellbare Kopie nicht überschreiben; beschädigtes/altes Format nur privat behalten.
-            preferences.edit().putString("recovery_original", raw).apply()
-            recoveryNotice = if (decoded.active == null) message(651) else message(652)
+    fun read(): StorageRead<SavedSourceSnapshots> = synchronized(LOCK) {
+        storageRead {
+            val raw = preferences.getString(KEY, null)
+            SourceSnapshotCodec.read(raw).also {
+                loaded = it.value
+                revision = raw
+            }
         }
-        loaded = decoded
-        return decoded
     }
 
-    /** Nur lesen (Hintergrundprüfung): keine Wiederherstellungskopie, kein Zwischenspeicher; Fehler ergeben leere Daten. */
-    fun peek(): SavedSourceSnapshots = SourceSnapshotCodec.decode(preferences.getString(KEY, null))
+    /** Hintergrundprüfung darf weder die gelesene Revision noch private Daten verändern. */
+    fun peek(): SavedSourceSnapshots = storageRead {
+        SourceSnapshotCodec.read(preferences.getString(KEY, null))
+    }.required()
 
-    fun save(snapshots: SavedSourceSnapshots) {
-        if (snapshots == loaded) return
-        preferences.edit().putString(KEY, SourceSnapshotCodec.encode(snapshots)).apply()
-        loaded = snapshots
+    fun requireUnchanged(snapshots: SavedSourceSnapshots) = synchronized(LOCK) {
+        if (loaded != snapshots || preferences.getString(KEY, null) != revision) {
+            throw com.tequila.tumcalendarcontrol.sync.StorageBlocked(StorageStatus.UNAVAILABLE)
+        }
+    }
+
+    fun save(snapshots: SavedSourceSnapshots): Boolean = synchronized(LOCK) {
+        runCatching {
+            val raw = preferences.getString(KEY, null)
+            if (loaded == null || raw != revision) return false
+            if (snapshots == loaded) return true
+            val encoded = SourceSnapshotCodec.encode(snapshots)
+            if (SourceSnapshotCodec.read(encoded).value == null) return false
+            if (!runCatching { preferences.edit().putString(KEY, encoded).commit() }.getOrDefault(false)) {
+                preferences.edit().putString(KEY, raw).commit()
+                return false
+            }
+            loaded = snapshots
+            revision = encoded
+            true
+        }.getOrDefault(false)
     }
 
     private companion object {
         const val FILE_NAME = "source_snapshots"
         const val KEY = "saved_source_snapshots_v1"
+        val LOCK = Any()
     }
 }
 
-/** Unit-testbarer kompakter Codec; Fehler liefert leere Daten, keine Inhaltsprotokollierung oder Ausnahme. */
+/** Die tolerante Teildekodierung ist nur für die Bewertung erhaltener Slots bestimmt. */
 internal object SourceSnapshotCodec {
     private const val VERSION = "v1"
     private const val LATEST = "latest"
@@ -118,6 +138,24 @@ internal object SourceSnapshotCodec {
         snapshots.latest?.let { addAll(encodeSnapshot(LATEST, it)) }
         snapshots.previous?.let { addAll(encodeSnapshot(PREVIOUS, it)) }
     }.joinToString("\n")
+
+    /** Der v1-Schreiber ist deterministisch. Fehlende, doppelte oder fremde Zeilen nie zurückschreiben. */
+    fun read(raw: String?): StorageRead<SavedSourceSnapshots> {
+        if (raw == null) return StorageRead.initial(SavedSourceSnapshots())
+        if (raw.isBlank()) return StorageRead.failed(StorageStatus.DAMAGED)
+        if (raw.lineSequence().any { it.substringBefore('|') != VERSION }) return StorageRead.failed(StorageStatus.UNSUPPORTED)
+        val decoded = decode(raw)
+        if (raw != encode(decoded) || (decoded.activeSlot == SourceSnapshotSlot.PREVIOUS && decoded.previous == null)) {
+            return StorageRead.failed(StorageStatus.DAMAGED)
+        }
+        for (slot in listOfNotNull(decoded.latest, decoded.previous)) {
+            if (slot.sourceEventCount < 0 || slot.skippedByReason.values.any { it < 0 } ||
+                slot.occurrences.any { it.sourceUid.isBlank() || it.instanceKey.isBlank() || it.endsAt < it.startsAt } ||
+                slot.occurrences.distinctBy { it.identity }.size != slot.occurrences.size
+            ) return StorageRead.failed(StorageStatus.DAMAGED)
+        }
+        return StorageRead.valid(decoded, decoded.active == null)
+    }
 
     fun decode(encoded: String?): SavedSourceSnapshots = runCatching {
         if (encoded.isNullOrBlank()) return SavedSourceSnapshots()
