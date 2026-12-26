@@ -73,7 +73,8 @@ object ClassLiveNotifier {
 
     /** Ob das System Live-Updates dieser App zulässt (ab API 36.1 und vom Nutzer nicht abgeschaltet); sonst false. */
     fun canPromote(context: Context): Boolean =
-        promotionAvailable() && context.getSystemService(NotificationManager::class.java)?.canPostPromotedNotifications() == true
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && promotionAvailable() &&
+            context.getSystemService(NotificationManager::class.java)?.canPostPromotedNotifications() == true
 
     /** entry = Ziel beim Antippen (Standard: Kursdetails; Testbenachrichtigung: Einstellungsseite). */
     fun show(
@@ -113,7 +114,7 @@ object ClassLiveNotifier {
     @RequiresApi(Build.VERSION_CODES.BAKLAVA)
     private fun promote(builder: Notification.Builder, state: LiveState, content: Content, now: Instant) {
         builder.setShortCriticalText(content.chip)
-        if (promotionAvailable()) builder.setRequestPromotedOngoing(true)
+        if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setRequestPromotedOngoing(true)
         if (state.phase == LivePhase.IN_PROGRESS) builder.setStyle(
             Notification.ProgressStyle().setProgressSegments(listOf(Notification.ProgressStyle.Segment(100))).setProgress(progressPercent(state, now)),
         )
