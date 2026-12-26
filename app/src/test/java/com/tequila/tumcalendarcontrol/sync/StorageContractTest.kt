@@ -13,6 +13,7 @@ import java.io.File
 import java.time.Instant
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,6 +56,29 @@ class StorageContractTest {
             val row = values.invoke(local, ref, event) as android.content.ContentValues
             assertEquals(colors[index], row.getAsInteger(android.provider.CalendarContract.Events.EVENT_COLOR).toInt())
             assertEquals(key, row.getAsString(android.provider.CalendarContract.Events.SYNC_DATA1))
+        }
+    }
+
+    @Test fun googleColorsRoundTripThroughListingAndOwnedEventReadback() {
+        val api = GoogleCalendarRestApi("fixture")
+        val key = ManagedEventIdentity("synthetic", "instance")
+        val colors = mapOf(
+            AttendanceState.MUST_ATTEND to "10",
+            AttendanceState.CHOOSE_TO_ATTEND to "9",
+            AttendanceState.STOP_ATTENDING to "8",
+        )
+        assertEquals(AttendanceState.entries.toSet(), colors.keys)
+        for ((state, color) in colors) {
+            val item = DesiredCalendarEvent(key, "Fixture", Instant.EPOCH, Instant.EPOCH.plusSeconds(60), state, "Room")
+            val json = JSONObject(with(api) { item.jsonBody() })
+            assertEquals(color, json.getString("colorId"))
+            assertEquals(item, googleEventContent(json)?.toEvent(key))
+            assertEquals(SyncDiffPlanner().run { item.fingerprint() }, googleEventFingerprint(json.toString(), key))
+            for (unknown in listOf("3", "", null)) {
+                if (unknown == null) json.remove("colorId") else json.put("colorId", unknown)
+                assertNull(googleEventContent(json))
+                assertNull(googleEventFingerprint(json.toString(), key))
+            }
         }
     }
 

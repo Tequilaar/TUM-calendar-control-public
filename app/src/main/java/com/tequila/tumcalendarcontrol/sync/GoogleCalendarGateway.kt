@@ -307,16 +307,16 @@ class GoogleCalendarRestApi(
         }
     }.toString()
 
-    private fun AttendanceState.googleColorId(): String = when (this) {
-        AttendanceState.MUST_ATTEND -> "10"
-        AttendanceState.CHOOSE_TO_ATTEND -> "9"
-        AttendanceState.STOP_ATTENDING -> "8"
-    }
-
     private fun String.encodePath(): String = java.net.URLEncoder.encode(this, Charsets.UTF_8.name())
 }
 
-/** Nur echte markierte Zielfelder vergleichen; unbekannte Farbe/Ganztagsformate gelten nicht als unverändert. */
+/** Die ausgegebene Farbe ist auch der einzige Schlüssel für beide Leser. Unbekannte Werte bleiben offen. */
+private fun AttendanceState.googleColorId(): String = when (this) {
+    AttendanceState.MUST_ATTEND -> "10"
+    AttendanceState.CHOOSE_TO_ATTEND -> "9"
+    AttendanceState.STOP_ATTENDING -> "8"
+}
+
 /** Fingerabdruck ohne Erinnerung (wie OwnedCalendarGateway.readFingerprint). */
 internal fun googleEventFingerprint(body: String, identity: ManagedEventIdentity): String? {
     return googleManagedEvent(body, identity)?.let { SyncDiffPlanner().run { it.copy(reminderMinutes = null).fingerprint() } }
@@ -332,12 +332,8 @@ internal fun googleReminder(event: JSONObject): Int? {
 
 /** Vergleichsfelder eines gelisteten Termins; unbekannte Farbe oder Ganztagsformat -> null (gilt als geändert). */
 internal fun googleEventContent(event: JSONObject): ManagedEventContent? {
-    val state = when (event.optString("colorId")) {
-        "10" -> AttendanceState.MUST_ATTEND
-        "9" -> AttendanceState.CHOOSE_TO_ATTEND
-        "8" -> AttendanceState.STOP_ATTENDING
-        else -> return null
-    }
+    val color = event.optString("colorId")
+    val state = AttendanceState.entries.singleOrNull { it.googleColorId() == color } ?: return null
     val start = event.optJSONObject("start")?.optString("dateTime")?.takeIf(String::isNotBlank) ?: return null
     val end = event.optJSONObject("end")?.optString("dateTime")?.takeIf(String::isNotBlank) ?: return null
     return ManagedEventContent(event.optString("summary"), java.time.OffsetDateTime.parse(start).toInstant(), java.time.OffsetDateTime.parse(end).toInstant(), state, event.optString("location"), googleReminder(event))
@@ -347,15 +343,7 @@ private fun googleManagedEvent(body: String, identity: ManagedEventIdentity): De
     val event = JSONObject(body)
     if (event.optString("status") == "cancelled") throw ManagedEventMissingException()
     check(event.optJSONObject("extendedProperties")?.optJSONObject("private")?.optString(GOOGLE_EVENT_IDENTITY_KEY) == identity.opaqueKey()) { message(67) }
-    val state = when (event.optString("colorId")) {
-        "10" -> AttendanceState.MUST_ATTEND
-        "9" -> AttendanceState.CHOOSE_TO_ATTEND
-        "8" -> AttendanceState.STOP_ATTENDING
-        else -> return null
-    }
-    val start = event.optJSONObject("start")?.optString("dateTime")?.takeIf(String::isNotBlank) ?: return null
-    val end = event.optJSONObject("end")?.optString("dateTime")?.takeIf(String::isNotBlank) ?: return null
-    return DesiredCalendarEvent(identity, event.optString("summary"), java.time.OffsetDateTime.parse(start).toInstant(), java.time.OffsetDateTime.parse(end).toInstant(), state, event.optString("location"), googleReminder(event))
+    return googleEventContent(event)?.toEvent(identity)
 }
 
 /** Vollständige Seitennavigation nur im eigenen Ziel; Titel, Ort, Beschreibung und Zeiten nicht auswerten. */
