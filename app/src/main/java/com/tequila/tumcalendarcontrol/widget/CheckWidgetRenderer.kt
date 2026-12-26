@@ -45,7 +45,7 @@ object CheckWidgetRenderer {
     fun load(context: Context, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): State {
         val store = SourceCheckSettingsStore(context)
         return State(
-            enabled = store.loadSettings().enabled,
+            enabled = store.readSettings().value?.enabled == true,
             configured = runCatching { PrivateSyncConfigurationStore(context).load().hasTumSubscription }.getOrDefault(false),
             status = store.loadStatus(),
             startedAt = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_STARTED, 0).takeIf { it > 0 }?.let(Instant::ofEpochMilli),

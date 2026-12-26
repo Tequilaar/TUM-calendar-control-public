@@ -104,6 +104,47 @@ class ConnectionStorageTest {
         assertEquals(newer, store.load())
     }
 
+    @Test fun invalidSettingsCannotFallBackToDailyOrBeRewritten() {
+        val storage = SourceCheckSettingsStore(context, cipher)
+        val settings = context.getSharedPreferences("source_check_settings", Context.MODE_PRIVATE)
+        assertEquals(StorageStatus.ABSENT, storage.readSettings().status)
+        settings.edit().putBoolean("enabled", true).commit()
+        assertEquals(StorageStatus.DAMAGED, storage.readSettings().status)
+        settings.edit().putString("cadence", "OTHER").commit()
+        assertEquals(StorageStatus.UNSUPPORTED, storage.readSettings().status)
+        assertTrue(runCatching { storage.loadSettings() }.exceptionOrNull() is StorageBlocked)
+        assertTrue(runCatching { storage.saveSettings(SourceCheckSettings()) }.isFailure)
+        assertEquals("OTHER", settings.getString("cadence", null))
+        assertTrue(settings.getBoolean("enabled", false))
+        settings.edit().putInt("cadence", 3).commit()
+        assertEquals(StorageStatus.DAMAGED, storage.readSettings().status)
+        assertEquals(0, created)
+    }
+
+    @Test fun onlySavedBackgroundSettingsCanReplaceAnEarlierRevision() {
+        val storage = SourceCheckSettingsStore(context, cipher)
+        val first = storage.loadSettings()
+        val weekly = SourceCheckSettings(true, SourceCheckCadence.WEEKLY)
+        storage.saveSettings(weekly, first)
+        assertEquals(weekly, storage.loadSettings())
+        assertTrue(runCatching { storage.saveSettings(first, first) }.isFailure)
+        assertEquals(weekly, storage.loadSettings())
+        storage.saveSettings(first, weekly)
+        assertEquals(first, storage.loadSettings())
+    }
+
+    @Test fun interruptedEncryptionLeavesAllOriginalFieldsInPlace() {
+        store.save(config)
+        val original = raw.all.toMap()
+        var lookups = 0
+        val failing = KeystoreTextCipher({ if (++lookups == 10) error("interrupted") else key }, { error("unexpected") })
+        val attempt = PrivateSyncConfigurationStore(context, failing)
+        assertTrue(runCatching { attempt.save(config.copy(googleCalendarName = "Changed")) }.isFailure)
+        assertEquals(10, lookups)
+        assertEquals(original, raw.all)
+        assertEquals(config, store.load())
+    }
+
     @Test fun backgroundCannotReplaceMissingKeyOrBaseline() {
         store.save(config)
         val status = SourceCheckSettingsStore(context, cipher)

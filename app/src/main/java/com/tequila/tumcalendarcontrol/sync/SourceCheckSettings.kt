@@ -32,14 +32,34 @@ data class SourceCheckStatus(
 class SourceCheckSettingsStore(context: Context, private val cipher: KeystoreTextCipher = KeystoreTextCipher()) {
     private val preferences = context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    fun loadSettings(): SourceCheckSettings = SourceCheckSettings(
-        enabled = preferences.getBoolean(KEY_ENABLED, false),
-        cadence = preferences.getString(KEY_CADENCE, null)?.let { runCatching { SourceCheckCadence.valueOf(it) }.getOrNull() }
-            ?: SourceCheckCadence.DAILY,
-    )
+    /** Standardwerte nur für eine vollständig fehlende Einstellung. Keine stillschweigende Aktivierung. */
+    internal fun readSettings(): StorageRead<SourceCheckSettings> = storageRead {
+        val keys = preferences.all.keys
+        if (keys.any { it !in KNOWN_KEYS }) return@storageRead StorageRead.failed(StorageStatus.UNSUPPORTED)
+        if (KEY_ENABLED !in keys && KEY_CADENCE !in keys) return@storageRead StorageRead.initial(SourceCheckSettings())
+        if (KEY_ENABLED !in keys || KEY_CADENCE !in keys) return@storageRead StorageRead.failed(StorageStatus.DAMAGED)
+        val name = preferences.getString(KEY_CADENCE, null)
+        val cadence = SourceCheckCadence.entries.firstOrNull { it.name == name }
+            ?: return@storageRead StorageRead.failed(StorageStatus.UNSUPPORTED)
+        StorageRead.valid(SourceCheckSettings(preferences.getBoolean(KEY_ENABLED, false), cadence))
+    }
 
-    fun saveSettings(settings: SourceCheckSettings) {
-        preferences.edit().putBoolean(KEY_ENABLED, settings.enabled).putString(KEY_CADENCE, settings.cadence.name).apply()
+    fun loadSettings(): SourceCheckSettings = readSettings().required()
+
+    /** Erst nach erfolgreichem Commit darf die Oberfläche die neue Planung anfordern. */
+    fun saveSettings(settings: SourceCheckSettings, expected: SourceCheckSettings? = null) = synchronized(LOCK) {
+        val before = readSettings()
+        val previous = before.required()
+        if (expected != null && previous != expected) throw StorageBlocked(StorageStatus.UNAVAILABLE)
+        if (settings == previous) return@synchronized
+        val editor = preferences.edit().putBoolean(KEY_ENABLED, settings.enabled).putString(KEY_CADENCE, settings.cadence.name)
+        if (!runCatching { editor.commit() }.getOrDefault(false)) {
+            val revoke = preferences.edit()
+            if (before.status == StorageStatus.ABSENT) revoke.remove(KEY_ENABLED).remove(KEY_CADENCE)
+            else revoke.putBoolean(KEY_ENABLED, previous.enabled).putString(KEY_CADENCE, previous.cadence.name)
+            revoke.commit()
+            throw StorageBlocked(StorageStatus.UNAVAILABLE)
+        }
     }
 
     /** Fehler werden in der Anzeige als fehlgeschlagene Prüfung sichtbar, nie als neue Referenz gespeichert. */
@@ -100,5 +120,7 @@ class SourceCheckSettingsStore(context: Context, private val cipher: KeystoreTex
         const val KEY_FINGERPRINT = "fingerprint"
         const val KEY_CHECKED_AT = "checked_at"
         const val KEY_RESULT = "result"
+        private val LOCK = Any()
+        private val KNOWN_KEYS = setOf(KEY_ENABLED, KEY_CADENCE, KEY_FINGERPRINT, KEY_CHECKED_AT, KEY_RESULT)
     }
 }

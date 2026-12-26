@@ -79,9 +79,21 @@ internal class SourceSnapshotPreferences(context: Context) {
     private var revision: String? = null
     val hasStoredData: Boolean get() = preferences.contains(KEY)
 
+    /** Eine neuere Speicherform oder eine verwaiste Sicherung ist kein leerer Erststart. */
+    private fun currentText(): String? {
+        val keys = preferences.all.keys
+        if (keys.any { it != KEY && it != "recovery_original" && !it.startsWith("recovery_v1_") }) {
+            throw com.tequila.tumcalendarcontrol.sync.StorageBlocked(StorageStatus.UNSUPPORTED)
+        }
+        if (KEY !in keys && keys.isNotEmpty()) throw com.tequila.tumcalendarcontrol.sync.StorageBlocked(StorageStatus.DAMAGED)
+        return preferences.getString(KEY, null)
+    }
+
     fun read(): StorageRead<SavedSourceSnapshots> = synchronized(LOCK) {
         storageRead {
-            val raw = preferences.getString(KEY, null)
+            loaded = null
+            revision = null
+            val raw = currentText()
             SourceSnapshotCodec.read(raw).also {
                 loaded = it.value
                 revision = raw
@@ -111,24 +123,24 @@ internal class SourceSnapshotPreferences(context: Context) {
         val old = revision ?: return false
         val recovered = recoverable() ?: return false
         runCatching {
-            com.tequila.tumcalendarcontrol.sync.preserveAndReplace(preferences, KEY, old, SourceSnapshotCodec.encode(recovered))
+            currentText() == old && com.tequila.tumcalendarcontrol.sync.preserveAndReplace(preferences, KEY, old, SourceSnapshotCodec.encode(recovered))
         }.getOrDefault(false)
     }
 
     /** Hintergrundprüfung darf weder die gelesene Revision noch private Daten verändern. */
     fun peek(): SavedSourceSnapshots = storageRead {
-        SourceSnapshotCodec.read(preferences.getString(KEY, null))
+        SourceSnapshotCodec.read(currentText())
     }.required()
 
     fun requireUnchanged(snapshots: SavedSourceSnapshots) = synchronized(LOCK) {
-        if (loaded != snapshots || preferences.getString(KEY, null) != revision) {
+        if (loaded != snapshots || currentText() != revision) {
             throw com.tequila.tumcalendarcontrol.sync.StorageBlocked(StorageStatus.UNAVAILABLE)
         }
     }
 
     fun save(snapshots: SavedSourceSnapshots): Boolean = synchronized(LOCK) {
         runCatching {
-            val raw = preferences.getString(KEY, null)
+            val raw = currentText()
             if (loaded == null || raw != revision) return false
             if (snapshots == loaded) return true
             val encoded = SourceSnapshotCodec.encode(snapshots)

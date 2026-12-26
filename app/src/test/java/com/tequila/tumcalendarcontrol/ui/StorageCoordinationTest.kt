@@ -113,6 +113,59 @@ class StorageCoordinationTest {
         assertEquals(summary, ledger.load().lastSummary)
     }
 
+    @Test fun anOlderEditorCannotUndoANewerRuleOrAnImport() {
+        val a = RuleLedgerPreferences(context)
+        val b = RuleLedgerPreferences(context)
+        val display = CourseOverridePreferences(context)
+        val initial = a.readForEditing().required()
+        b.readForEditing().required()
+        assertEquals(business, b.saveBusinessState(business) { display.save(emptyList(), it) })
+        assertEquals(business, a.load()) // Export ist keine neue Bearbeitungsbasis.
+        var attempted = false
+        assertNull(a.saveBusinessState(initial) { attempted = true; true })
+        assertFalse(attempted)
+        assertTrue(runCatching { a.requireUnchanged(initial) }.exceptionOrNull() is StorageBlocked)
+        assertEquals(business, a.load())
+        a.requireUnchanged(business)
+    }
+
+    @Test fun presentationReceiptRejectsLateSaveButMappingAloneDoesNot() {
+        val a = RuleLedgerPreferences(context)
+        val b = RuleLedgerPreferences(context)
+        val display = CourseOverridePreferences(context)
+        a.readForEditing().required()
+        b.readForEditing().required()
+        assertNotNull(b.saveBusinessState(RuleLedger()) { display.save(emptyList(), it) })
+        assertNull(a.saveBusinessState(business) { true })
+        val mapping = StoredEventMapping(OutputTarget.LOCAL_CALENDAR, ManagedEventIdentity("u", "k"), "a", "f", "target")
+        b.checkpointMappings(listOf(mapping))
+        val next = b.saveBusinessState(business) { display.save(emptyList(), it) }!!
+        assertEquals(listOf(mapping), next.mappings)
+        assertEquals(business.rules, next.rules)
+        assertNotNull(b.saveBusinessState(next) { display.save(emptyList(), it) })
+        assertTrue(runCatching { b.requireUnchanged(business) }.isFailure)
+    }
+
+    @Test fun futureKeysAndOrphanedCopiesDoNotCountAsFirstUse() {
+        val ledger = RuleLedgerPreferences(context)
+        val prefs = prefs("rule_ledger")
+        prefs.edit().putString("serialized_ledger_v9", "future").commit()
+        assertEquals(StorageStatus.UNSUPPORTED, ledger.readForEditing().status)
+        assertFalse(ledger.save(business))
+        prefs.edit().clear().putString("before_v2", "v1").commit()
+        assertEquals(StorageStatus.DAMAGED, ledger.read().status)
+        val store = SourceSnapshotPreferences(context)
+        assertEquals(StorageStatus.ABSENT, store.read().status)
+        raw.edit().putString("saved_source_snapshots_v2", "future").commit()
+        assertFalse(store.save(latest))
+        assertEquals(StorageStatus.UNSUPPORTED, store.read().status)
+        assertTrue(runCatching { store.peek() }.isFailure)
+        raw.edit().clear().putString("recovery_original", "older").commit()
+        assertEquals(StorageStatus.DAMAGED, store.read().status)
+        assertFalse(store.save(latest))
+        assertFalse(raw.contains(key))
+    }
+
     @Test fun normalEditCommitsRulesAndPresentationInTheSameGeneration() {
         val ledger = RuleLedgerPreferences(context)
         val presentation = CourseOverridePreferences(context)

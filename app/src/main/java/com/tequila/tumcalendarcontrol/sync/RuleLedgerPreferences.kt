@@ -14,9 +14,39 @@ class RuleLedgerPreferences(context: Context) {
     private val preferences = app.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
     private val receipts = app.getSharedPreferences("course_overrides", Context.MODE_PRIVATE)
 
+    private data class Revision(val business: String, val receipt: String?)
+    private var editing: Revision? = null
+
+    private fun revision(ledger: RuleLedger, receipt: String? = receipts.getString(RECEIPT, null)) =
+        Revision(RuleLedgerCodec.encode(ledger.copy(mappings = emptyList(), lastSummary = null)), receipt)
+
+    /** Nur das Öffnen einer Bearbeitungssitzung setzt deren Basis. Ein Export darf sie nicht erneuern. */
+    internal fun readForEditing(): StorageRead<RuleLedger> = synchronized(LOCK) {
+        storageRead {
+            val result = read()
+            editing = revision(result.required())
+            result
+        }
+    }
+
+    /** Vor externen Änderungen den bestätigten fachlichen Stand und die Zuordnungen erneut abgleichen. */
+    internal fun requireUnchanged(expected: RuleLedger) = synchronized(LOCK) {
+        val current = load()
+        if (RuleLedgerCodec.encode(current.copy(lastSummary = null)) != RuleLedgerCodec.encode(expected.copy(lastSummary = null))) {
+            throw StorageBlocked(StorageStatus.UNAVAILABLE)
+        }
+    }
+
     /** Nach Prozessende gilt der vorgemerkte Stand genau dann, wenn die zweite Datei ihn quittiert hat. */
     internal fun read(): StorageRead<RuleLedger> = synchronized(LOCK) {
         storageRead {
+            val keys = preferences.all.keys
+            if (keys.any { it !in KNOWN_KEYS && !it.startsWith("recovery_v1_") }) {
+                return@storageRead StorageRead.failed(StorageStatus.UNSUPPORTED)
+            }
+            if (KEY_DATA !in keys && keys.any { it == V1_COPY || it.startsWith("recovery_v1_") }) {
+                return@storageRead StorageRead.failed(StorageStatus.DAMAGED)
+            }
             val current = RuleLedgerCodec.read(preferences.getString(KEY_DATA, null))
             if (current.value == null) return@storageRead current
             val pending = preferences.getString(PENDING, null)
@@ -51,6 +81,7 @@ class RuleLedgerPreferences(context: Context) {
     /** Eine veraltete Oberflächenkopie darf neuere Zuordnungen oder Ergebnisse nicht ersetzen. */
     fun saveBusinessState(ledger: RuleLedger, savePresentations: (String) -> Boolean): RuleLedger? = synchronized(LOCK) {
         val before = read().value ?: return@synchronized null
+        if (editing != null && editing != revision(before)) return@synchronized null
         if (preferences.contains(PENDING) && !saveUnlocked(before)) return@synchronized null
         val merged = ledger.copy(mappings = before.mappings, lastSummary = before.lastSummary)
         val encoded = RuleLedgerCodec.encode(merged)
@@ -63,7 +94,9 @@ class RuleLedgerPreferences(context: Context) {
             return@synchronized null
         }
         // Bei unterbrochenem Abschluss bleibt das quittierte Paar für den Neustart lesbar.
-        if (saveUnlocked(merged) || receipts.getString(RECEIPT, null) == ticket) merged else null
+        if (!saveUnlocked(merged) && receipts.getString(RECEIPT, null) != ticket) return@synchronized null
+        if (editing != null) editing = revision(merged, ticket)
+        merged
     }
 
     /** Nur Ausgabefelder aus dem Rückruf übernehmen. Neuere fachliche Bearbeitungen bleiben erhalten. */
@@ -109,6 +142,7 @@ class RuleLedgerPreferences(context: Context) {
         const val FILE_NAME = "rule_ledger"
         const val KEY_DATA = "serialized_ledger"
         const val V1_COPY = "before_v2"
+        val KNOWN_KEYS = setOf(KEY_DATA, PENDING, TICKET, V1_COPY)
         val LOCK = Any()
     }
 }

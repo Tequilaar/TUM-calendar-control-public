@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,12 +68,12 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
     val calendarReminderPreferences = remember(context) { com.tequila.tumcalendarcontrol.sync.CalendarReminderPreferences(context) }
     val privateSyncConfigurationStore = remember(context) { PrivateSyncConfigurationStore(context) }
     val ruleLedgerPreferences = remember(context) { RuleLedgerPreferences(context) }
-    var readAttempt by remember { mutableStateOf(0) }
+    var readAttempt by remember { mutableIntStateOf(0) }
     val retryRead = {
         session.resetAfterRecovery()
         readAttempt += 1
     }
-    val ledgerRead = remember(context, readAttempt) { ruleLedgerPreferences.read() }
+    val ledgerRead = remember(context, readAttempt) { ruleLedgerPreferences.readForEditing() }
     if (ledgerRead.value == null) {
         StorageRecovery(language, ledgerRead.status, ledger = ruleLedgerPreferences, retry = retryRead)
         return
@@ -94,6 +95,9 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         }
     }
     val sourceCheckSettingsStore = remember(context) { SourceCheckSettingsStore(context) }
+    val checkRead = remember(context, readAttempt) { sourceCheckSettingsStore.readSettings() }
+    // Eine defekte Hintergrundoption sperrt nur die abhängige Planung. Kein automatischer Schreibversuch.
+    var lastCheckSettings by remember(checkRead) { mutableStateOf(checkRead.value) }
     val periodicSourceCheckScheduler = remember(context) { PeriodicSourceCheckScheduler(context) }
     val sourceSnapshotPreferences = remember(context) { SourceSnapshotPreferences(context) }
     val snapshotRead = remember(context, readAttempt) { sourceSnapshotPreferences.read() }
@@ -113,7 +117,7 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             initialSyncDestinations = syncDestinationPreferences.load(),
             initialPrivateSyncConfiguration = connectionRead.required(),
             initialRuleLedger = ledgerRead.required(),
-            initialSourceCheckSettings = sourceCheckSettingsStore.loadSettings(),
+            initialSourceCheckSettings = checkRead.value ?: com.tequila.tumcalendarcontrol.sync.SourceCheckSettings(),
             initialSourceCheckStatus = sourceCheckSettingsStore.loadStatus(),
             initialCoursePresentations = displayRead.required(),
             initialSourceSnapshots = initialSourceSnapshots,
@@ -180,7 +184,6 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             state.feedback = message(217)
         }
     }
-    LaunchedEffect(state.sourceCheckSettings) { sourceCheckSettingsStore.saveSettings(state.sourceCheckSettings) }
     LaunchedEffect(state.savedSourceSnapshots) {
         if (!sourceSnapshotPreferences.save(state.savedSourceSnapshots)) {
             state.invalidateWritePreview()
@@ -194,7 +197,10 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         )
     }
     LaunchedEffect(state.screen) {
-        if (state.screen == AppScreen.BACKGROUND_CHECK) state.refreshSourceCheckStatus(sourceCheckSettingsStore.loadStatus())
+        if (state.screen == AppScreen.BACKGROUND_CHECK) {
+            state.refreshSourceCheckStatus(sourceCheckSettingsStore.loadStatus())
+            if (lastCheckSettings == null) state.feedback = message(955)
+        }
     }
     LaunchedEffect(state.localCalendarPermissionRequestPending) {
         if (state.localCalendarPermissionRequestPending) localCalendarPermissionLauncher.launch(
@@ -208,8 +214,16 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
     }
     LaunchedEffect(state.sourceCheckSchedulingRequested) {
         if (!state.sourceCheckSchedulingRequested) return@LaunchedEffect
-        periodicSourceCheckScheduler.apply(state.sourceCheckSettings)
+        val requested = state.sourceCheckSettings
+        val previous = lastCheckSettings
         state.consumeSourceCheckSchedulingRequest()
+        if (previous == null || runCatching { sourceCheckSettingsStore.saveSettings(requested, previous) }.isFailure) {
+            state.sourceCheckSettings = previous ?: com.tequila.tumcalendarcontrol.sync.SourceCheckSettings()
+            state.feedback = message(955)
+            return@LaunchedEffect
+        }
+        lastCheckSettings = requested
+        periodicSourceCheckScheduler.apply(requested)
     }
     LaunchedEffect(state.ruleBackupExportRequested) {
         if (!state.ruleBackupExportRequested) return@LaunchedEffect
@@ -268,7 +282,9 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         val configuration = state.privateSyncConfiguration
         val targets = state.currentManagedTargets()
         val desired = state.currentDesiredEvents()
-        val mappings = state.ruleLedger.mappings
+        val expectedLedger = state.ruleLedger
+        val expectedSnapshots = state.savedSourceSnapshots
+        val mappings = expectedLedger.mappings
         val googleToken = state.currentGoogleAccessToken()
         // Nur Schreiben meldet Fortschritt und lässt sich anhalten; Rückmeldungen gedrosselt in den UI-Faden.
         val mainHandler = Handler(Looper.getMainLooper())
@@ -277,7 +293,8 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             val startedAt = SystemClock.elapsedRealtime()
             val outcome = runCatching {
                 // Keine Ausgabe aus einem nicht gespeicherten oder fremden Stand.
-                sourceSnapshotPreferences.requireUnchanged(state.savedSourceSnapshots)
+                sourceSnapshotPreferences.requireUnchanged(expectedSnapshots)
+                ruleLedgerPreferences.requireUnchanged(expectedLedger)
                 courseOverridePreferences.read().required()
                 if (rollback) platformManagedSyncRunner.rollback(mappings, targets, configuration, googleToken, state.currentManagedCleanupScope())
                 else platformManagedSyncRunner.execute(desired, mappings, targets, configuration, googleToken, control!!)
