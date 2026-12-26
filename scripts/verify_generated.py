@@ -7,6 +7,8 @@ Nicht zuständig: Baselines aufnehmen, Quelltexte ändern, Gerätetests oder Ver
 import argparse
 import json
 from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
 import shutil
 import subprocess
 import sys
@@ -21,8 +23,33 @@ CATALOG = CODE / "i18n/MessageSources.kt"
 TABLE = CODE / "widget/WidgetBackgroundTable.kt"
 
 
+def message_templates(root):
+    """Jede Übersetzung direkt prüfen, bevor Android fehlende Schlüssel durch Englisch ersetzt."""
+    reference = None
+    for folder in ("values-zh", "values", "values-de"):
+        document = ET.parse(root / MAIN / "res" / folder / "strings.xml")
+        entries = {}
+        for node in document.findall("string"):
+            key = node.get("name", "")
+            if not key.startswith("msg_"):
+                continue
+            value = "".join(node.itertext()).strip().strip('"').strip()
+            if key in entries or not re.fullmatch(r"msg_[0-9]{4}", key) or not value:
+                sys.exit(f"Ungültiger oder doppelter Eintrag: {folder}/{key}")
+            entries[key] = sorted(re.findall(r"\{[0-9]+\}", value))
+        if not entries:
+            sys.exit(f"Keine Vorlagen in {folder}")
+        if reference is None:
+            reference = entries
+        elif entries != reference:
+            delta = sorted(k for k in entries.keys() | reference.keys() if entries.get(k) != reference.get(k))
+            sys.exit(f"Schlüssel oder Platzhalter abweichend: {folder}/" + ", ".join(delta))
+    print(f"{len(reference)} Vorlagen in drei Sprachen geprüft.")
+
+
 def generated(root):
     """In einer isolierten Verzeichnisstruktur beide Originalgeneratoren ausführen."""
+    message_templates(root)
     with tempfile.TemporaryDirectory() as work:
         temp = Path(work)
         for directory in (Path("scripts"), ZH.parent, CATALOG.parent, TABLE.parent, DRAW):
