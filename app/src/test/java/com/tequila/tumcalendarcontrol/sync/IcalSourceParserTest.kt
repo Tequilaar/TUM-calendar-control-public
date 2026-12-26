@@ -29,7 +29,10 @@ class IcalSourceParserTest {
         assertEquals(3, fixedOccurrences.size)
         assertFalse(fixedOccurrences.any { it.startsAt == Instant.parse("2026-09-14T08:00:00Z") })
         assertTrue(fixedOccurrences.any { it.startsAt == Instant.parse("2026-09-22T10:00:00Z") })
-        assertTrue(fixedOccurrences.all { it.instanceKey.startsWith("2026-") })
+        assertEquals(
+            listOf("2026-09-07T08:00:00Z", "2026-09-21T08:00:00Z", "2026-09-28T08:00:00Z"),
+            fixedOccurrences.map { it.instanceKey },
+        )
     }
 
     @Test
