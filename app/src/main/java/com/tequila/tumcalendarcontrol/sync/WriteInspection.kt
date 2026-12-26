@@ -15,10 +15,16 @@ internal object WriteInspection {
         gateway: OwnedCalendarGateway,
         control: WriteControl,
         planner: SyncDiffPlanner,
+        mappings: List<StoredEventMapping>,
     ): List<SyncChange> {
         control.guard()
         // Nur ein explizites null erlaubt den Einzelweg. Ein abgebrochener Seitenabruf ist kein leerer Kalender.
         val snapshot = gateway.snapshotManagedEvents(calendar)
+        // Eine wiederverwendete Ereignis-ID darf nicht unbemerkt zu einer anderen Identität wechseln.
+        val known = mappings.filter { it.belongsTo(calendar) }.associate { it.targetEventId to it.identity }
+        snapshot?.forEach { (key, rows) ->
+            rows.forEach { row -> known[row.eventId]?.let { check(it.opaqueKey() == key) } }
+        }
         val seen = mutableSetOf<String>()
         return desired.map { event ->
             control.guard()
@@ -26,7 +32,7 @@ internal object WriteInspection {
             val ids = if (snapshot != null) found.map { it.eventId } else gateway.findEventIdsByIdentity(calendar, event.identity)
             check(ids.size <= 1) { message(99) }
             val id = ids.singleOrNull() ?: return@map SyncChange(SyncChangeType.CREATE, event.identity)
-            check(id.isNotBlank() && seen.add(id))
+            check(id.isNotBlank() && seen.add(id) && (known[id] == null || known[id] == event.identity))
             control.guard()
             val actual = when {
                 snapshot != null -> found.single().content?.let { planner.run { it.toEvent(event.identity).comparableTo(event).fingerprint() } }

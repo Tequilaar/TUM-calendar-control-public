@@ -131,6 +131,9 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             session.state = it
         }
     }
+    LaunchedEffect(state.outputWorkflow.journalRetry) {
+        if (state.outputWorkflow.journalRetry > 0 && !state.managedSyncInProgress) state.readPendingWrite(recoveryJournal)
+    }
     var lastConfiguration by remember { mutableStateOf(connectionRead.required()) }
     val localCalendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         state.resolveLocalCalendarPermission(

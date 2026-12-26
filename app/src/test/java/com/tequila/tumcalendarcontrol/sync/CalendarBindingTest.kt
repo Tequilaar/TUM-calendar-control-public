@@ -60,6 +60,21 @@ class CalendarBindingTest {
         assertEquals(rows, conflict.mappings)
     }
 
+    @Test fun catalogReadFailurePreservesTheHistoricalRowAndDoesNotTouchOtherTargets() {
+        val active = refs.first()
+        val fake = FakeOwnedCalendarGateway(setOf(active.calendarId))
+        val blocked = object : OwnedCalendarGateway by fake {
+            override fun findEventIdsByIdentity(calendar: OwnedCalendarRef, identity: ManagedEventIdentity): List<String> {
+                throw java.io.IOException()
+            }
+        }
+        val result = ManagedCleanupCatalog.read(rows, listOf(TargetBinding(active, blocked)))
+        assertEquals(1, result.failedCount)
+        assertEquals(0, result.checkedCount)
+        assertEquals(rows, result.mappings)
+        assertTrue(fake.operations.isEmpty())
+    }
+
     @Test fun unboundHistoryCannotAuthorizeCreationOrDeletion() {
         val ref = refs.first()
         val legacy = listOf(rows.first().copy(calendarId = null))

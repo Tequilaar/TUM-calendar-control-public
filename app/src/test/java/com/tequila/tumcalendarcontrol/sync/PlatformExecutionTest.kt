@@ -195,6 +195,28 @@ class PlatformExecutionTest {
         assertEquals(listOf("prepare-a"), f.trace)
     }
 
+    @Test fun cleanupCheckpointFailureRetainsMappingsAndStopsBeforeSecondTarget() {
+        val f = Fixture()
+        f.write()
+        val runner = PlatformManagedSyncRunner(f)
+        val all = ManagedEventCleanupScope.AllManagedEvents
+        val proof = runner.inspectCleanup(f.saved, both, f.config, null, all)
+        f.interruptAt = 1
+        f.trace.clear()
+        val first = runner.rollback(f.saved, both, f.config, null, all, proof)
+        assertEquals(1, first.result.removedCount)
+        assertEquals(2, first.result.mappings.size)
+        assertNotNull(first.result.failureSummary)
+        assertEquals(listOf("prepare-a", "checkpoint"), f.trace)
+        assertEquals(1, f.store.operations.count { it.startsWith("remove:") })
+        f.interruptAt = 0
+        val fresh = runner.inspectCleanup(f.saved, both, f.config, null, all)
+        val resumed = runner.rollback(f.saved, both, f.config, null, all, fresh)
+        assertEquals(1, resumed.result.removedCount)
+        assertEquals(1, resumed.result.targetResults.first().cleanupSummary!!.alreadyAbsentCount)
+        assertTrue(resumed.result.mappings.isEmpty())
+    }
+
     @Test fun cleanupRequiresFreshInventoryAndCheckpointsEachTarget() {
         val f = Fixture()
         f.write()

@@ -121,11 +121,11 @@ class OwnedCalendarSyncExecutor(private val planner: SyncDiffPlanner = SyncDiffP
         }
         val actual = try {
             if (storedMappings.ambiguousFor(calendar) || !gateway.verifyOwnership(calendar)) return rejected(message(98), desired.size)
-            WriteInspection.inspect(calendar, desired, gateway, control, planner)
+            WriteInspection.inspect(calendar, desired, gateway, control, planner, storedMappings)
         } catch (_: WritePaused) {
             return rejected(null)
         } catch (error: Exception) {
-            return rejected(error.googleSafeSummary(message(96, target.safeLabel())), desired.size, error.targetFailureCode())
+            return rejected(error.googleSafeSummary(message(989)), desired.size, error.targetFailureCode())
         }
         if (!WriteInspection.agrees(target, actual, control)) {
             control.block()

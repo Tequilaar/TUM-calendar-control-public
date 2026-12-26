@@ -89,6 +89,50 @@ class GoogleTransportSafetyTest {
         }
     }
 
+    @Test fun eventCreationSendsOnlyConfirmedContentAndNoNotifications() {
+        val wire = Wire(200 to """{"id":"e"}""")
+        assertEquals("e", wire.api.createEvent("c", event.copy(reminderMinutes = 15)))
+        val request = wire.calls.single()
+        assertEquals("POST", request.method)
+        assertEquals("/calendars/c/events?sendUpdates=none", request.path)
+        val body = JSONObject(request.body!!)
+        assertEquals("X", body.getString("summary"))
+        assertEquals("10", body.getString("colorId"))
+        assertEquals(event.startsAt.toString(), body.getJSONObject("start").getString("dateTime"))
+        assertEquals("Europe/Berlin", body.getJSONObject("end").getString("timeZone"))
+        assertEquals(key, body.getJSONObject("extendedProperties").getJSONObject("private").getString("tumEventKey"))
+        assertFalse(body.has("attendees"))
+        val reminders = body.getJSONObject("reminders")
+        assertFalse(reminders.getBoolean("useDefault"))
+        assertEquals(15, reminders.getJSONArray("overrides").getJSONObject(0).getInt("minutes"))
+        assertFalse(body.toString().contains(id.sourceUid))
+    }
+
+    @Test fun retryableAndRejectedCreationAreDistinguishedAtThePostBoundary() {
+        for (status in listOf(401, 403, 0, 503)) {
+            val wire = Wire(status to "")
+            val failed = GoogleCalendarTarget(wire.api).ensure("", "Fixture", true) as CalendarTargetResolution.Failure
+            assertEquals(status == 401 || status == 403, failed.creationDenied)
+            assertEquals(listOf("POST"), wire.calls.map { it.method })
+        }
+        val uncertain = Wire(calendar, 403 to "")
+        val failed = GoogleCalendarTarget(uncertain.api).ensure("", "Fixture", true) as CalendarTargetResolution.Failure
+        assertFalse(failed.creationDenied)
+        assertEquals(listOf("POST", "GET"), uncertain.calls.map { it.method })
+    }
+
+    @Test fun lateReadErrorNeverAuthorizesMutationFromPartialInventory() {
+        val page = 200 to """{"items":[$item],"nextPageToken":"next"}"""
+        for (code in listOf(401, 403, 404, 410, 0)) {
+            val wire = Wire(calendar, role, page, code to "")
+            val failed = OwnedCalendarSyncExecutor().execute(target, listOf(event), emptyList(), GoogleCalendarGateway(wire.api))
+            assertTrue(failed.changes.isEmpty())
+            assertEquals(1, failed.failedCount)
+            assertEquals(listOf("GET", "GET", "GET", "GET"), wire.calls.map { it.method })
+            assertTrue(wire.calls.last().path.endsWith("pageToken=next"))
+        }
+    }
+
     @Test fun changedMarkerNeverReachesMutation() {
         val bad = 200 to item.replace(key, "a".repeat(64))
         val wire = Wire(bad, bad)

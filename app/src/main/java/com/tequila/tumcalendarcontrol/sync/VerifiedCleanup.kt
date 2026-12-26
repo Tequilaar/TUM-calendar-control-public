@@ -32,9 +32,10 @@ internal object VerifiedCleanup {
         val rows = stored.filter { it.belongsTo(calendar) && (selected == null || it.identity in selected) }
         val mapped = rows.associateBy { it.identity.opaqueKey() }
         check(mapped.size == rows.size)
+        val knownKeys = stored.filter { it.belongsTo(calendar) }.associate { it.targetEventId to it.identity.opaqueKey() }
         val found = linkedMapOf<String, String>()
         fun match(key: String, id: String) {
-            check(id.isNotBlank() && found.put(key, id) == null)
+            check(id.isNotBlank() && (knownKeys[id] == null || knownKeys[id] == key) && found.put(key, id) == null)
         }
         if (selected == null) {
             val snapshot = gateway.snapshotManagedEvents(calendar)

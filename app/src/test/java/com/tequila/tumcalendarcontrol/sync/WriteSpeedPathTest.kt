@@ -33,8 +33,25 @@ class WriteSpeedPathTest {
         override fun findEventIdsByIdentity(calendar: OwnedCalendarRef, identity: ManagedEventIdentity): List<String> { singleLookups++; return inner.findEventIdsByIdentity(calendar, identity) }
         override fun readFingerprint(calendar: OwnedCalendarRef, eventId: String, identity: ManagedEventIdentity): String? { singleLookups++; return inner.readFingerprint(calendar, eventId, identity) }
         override fun snapshotManagedEvents(calendar: OwnedCalendarRef) = existing.entries.associate { (identity, entries) ->
-            identity.opaqueKey() to entries.map { (id, value) -> ManagedEventSnapshot(id, value?.let { ManagedEventContent(it.title, it.startsAt, it.endsAt, it.attendanceState, it.location) }) }
+            identity.opaqueKey() to entries.map { (id, value) -> ManagedEventSnapshot(id, value?.let { ManagedEventContent(it.title, it.startsAt, it.endsAt, it.attendanceState, it.location, it.reminderMinutes) }) }
         }
+    }
+
+    @Test fun bothReadModesProduceTheSameMappingsCountsAndOperations() {
+        val same = event(1).copy(reminderMinutes = 10)
+        val changed = event(2)
+        val before = listOf(same, changed.copy(title = "Before"))
+        val desired = listOf(same, changed, event(3))
+        fun run(snapshot: Boolean): Pair<TargetSyncResult, List<String>> {
+            val fake = FakeOwnedCalendarGateway(setOf("owned"))
+            val rows = before.associate { it.identity to listOf(fake.create(calendar, it) to it) }
+            val gateway = if (snapshot) SnapshotGateway(fake, rows) else fake
+            val result = OwnedCalendarSyncExecutor().execute(calendar, desired, emptyList(), gateway)
+            return result to fake.operations.drop(2)
+        }
+        val byIdentity = run(false)
+        assertEquals(listOf(SyncChangeType.KEEP, SyncChangeType.UPDATE, SyncChangeType.CREATE), byIdentity.first.changes.map { it.type })
+        assertEquals(byIdentity, run(true))
     }
 
     @Test fun `一次读取后按内容判断保留更新新建且不逐条查询`() {

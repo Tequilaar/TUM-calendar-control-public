@@ -34,9 +34,12 @@ class LocalProviderSafetyTest {
         var row: ContentValues? = null
         var reminder: ContentValues? = null
         var denied = false
+        var denyReminders = false
+        var missingCursor = false
         override fun onCreate() = true
         override fun getType(uri: Uri): String? = null
-        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor? {
+            if (missingCursor && uri.path == "/reminders") return null
             if (denied) throw SecurityException()
             val cols = projection!!.toList().toTypedArray()
             val rows = when (uri.path) {
@@ -61,6 +64,7 @@ class LocalProviderSafetyTest {
             return Uri.withAppendedPath(uri, "1")
         }
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+            if (denyReminders && uri.path == "/reminders") throw SecurityException()
             writes += "delete" + uri.path
             if (uri.path == "/reminders") reminder = null else {
                 check(selectionArgs!!.last() == row!!.getAsString(Events.SYNC_DATA1))
@@ -118,6 +122,35 @@ class LocalProviderSafetyTest {
         provider.denied = true
         assertTrue(target.ensure("1") is CalendarTargetResolution.Failure)
         assertEquals(1, provider.writes.size)
+    }
+
+    @Test fun permissionFailureAfterInsertIsUncertainAndStopsTheOtherPlatform() {
+        val calendar = create()
+        provider.denyReminders = true
+        val google = OwnedCalendarRef(OutputTarget.GOOGLE_CALENDAR, "b", AppOwnedCalendarContract.OWNERSHIP_MARKER)
+        val other = FakeOwnedCalendarGateway(setOf("b"))
+        val result = ManagedSyncEngine().execute(listOf(event), emptyList(),
+            listOf(TargetBinding(calendar, gateway), TargetBinding(google, other)))
+        assertEquals(1, result.targetResults.first().unverifiedCount)
+        assertEquals(0, result.targetResults.first().failedCount)
+        assertEquals(1, result.targetResults.last().skippedCount)
+        assertTrue(other.operations.isEmpty())
+        provider.denyReminders = false
+        val checked = OwnedCalendarSyncExecutor().execute(calendar, listOf(event), emptyList(), gateway)
+        assertEquals(SyncChangeType.UPDATE, checked.changes.single().type)
+        assertEquals(1, provider.writes.count { it == "insert/events" })
+        assertEquals(event, gateway.readEvent(calendar, "1", event.identity))
+    }
+
+    @Test fun missingReminderCursorCannotAuthorizeUpdateOrDelete() {
+        val calendar = create()
+        gateway.create(calendar, event)
+        val before = provider.writes.toList()
+        provider.missingCursor = true
+        val executor = OwnedCalendarSyncExecutor()
+        assertNotNull(executor.execute(calendar, listOf(event), emptyList(), gateway).failureSummary)
+        assertNotNull(executor.rollback(calendar, emptyList(), gateway, ManagedEventCleanupScope.AllManagedEvents).failureSummary)
+        assertEquals(before, provider.writes)
     }
 
     @Test fun exactMarkerIsRequiredForUpdateAndRemoval() {

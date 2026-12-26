@@ -9,6 +9,8 @@ package com.tequila.tumcalendarcontrol.ui
 import com.tequila.tumcalendarcontrol.domain.CourseLocalOverride
 import com.tequila.tumcalendarcontrol.sync.ManagedSyncEngine
 import com.tequila.tumcalendarcontrol.sync.WriteJournal
+import com.tequila.tumcalendarcontrol.sync.StorageBlocked
+import com.tequila.tumcalendarcontrol.sync.StorageStatus
 import com.tequila.tumcalendarcontrol.sync.calendarIdFor
 import com.tequila.tumcalendarcontrol.sync.opaqueKey
 import com.tequila.tumcalendarcontrol.sync.ManagedSyncPreview
@@ -58,12 +60,12 @@ internal fun CalendarControlState.refreshAfterOutput(result: ManagedSyncResult) 
 /** Nach Neustart nicht erneut die Anlage eines womöglich bereits existierenden Kalenders anbieten. */
 internal fun CalendarControlState.readPendingWrite(journal: WriteJournal) {
     val result = runCatching { journal.read() }
-    outputWorkflow.journalUnavailable = result.isFailure
+    outputWorkflow.journalError = result.exceptionOrNull()?.let { (it as? StorageBlocked)?.status ?: StorageStatus.UNAVAILABLE }
     outputWorkflow.pending = result.getOrNull()
 }
 
 internal fun CalendarControlState.canResume(targets: Set<OutputTarget>): Boolean {
-    if (outputWorkflow.journalUnavailable) return false
+    if (outputWorkflow.journalError != null) return false
     val pending = outputWorkflow.pending ?: return true
     if (pending.target !in targets || privateSyncConfiguration.calendarIdFor(pending.target).isBlank()) return false
     return pending.event == null || currentDesiredEvents().any { it.identity.opaqueKey() == pending.event }

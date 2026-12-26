@@ -20,6 +20,24 @@ class VerifiedCleanupTest {
     private fun remove(gateway: OwnedCalendarGateway) =
         OwnedCalendarSyncExecutor().rollback(ref, listOf(old), gateway, precise)
 
+    @Test fun reusedEventIdWithDifferentIdentityCannotTransferTheMapping() {
+        val other = ManagedEventIdentity("different", "slot")
+        val fake = FakeOwnedCalendarGateway(setOf("a"))
+        val gateway = object : OwnedCalendarGateway by fake {
+            override fun snapshotManagedEvents(calendar: OwnedCalendarRef) =
+                mapOf(other.opaqueKey() to listOf(ManagedEventSnapshot(old.targetEventId, null)))
+        }
+        val executor = OwnedCalendarSyncExecutor()
+        val cleanup = executor.rollback(ref, listOf(old), gateway, ManagedEventCleanupScope.AllManagedEvents)
+        assertNotNull(cleanup.failureSummary)
+        assertEquals(listOf(old), cleanup.mappings)
+        val candidate = DesiredCalendarEvent(id, "X", Instant.EPOCH, Instant.EPOCH.plusSeconds(60), AttendanceState.MUST_ATTEND)
+        val output = executor.execute(ref, listOf(candidate), listOf(old), gateway)
+        assertNotNull(output.failureSummary)
+        assertEquals(listOf(old), output.mappings)
+        assertTrue(fake.operations.isEmpty())
+    }
+
     @Test fun failedFinalReadDoesNotReleaseMappingOrDeclareSuccess() {
         val fake = FakeOwnedCalendarGateway(setOf("a"), mapOf(id to listOf("changed")))
         var reads = 0

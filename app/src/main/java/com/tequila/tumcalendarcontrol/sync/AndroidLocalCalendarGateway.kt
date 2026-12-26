@@ -114,7 +114,7 @@ class AndroidLocalCalendarGateway(private val provider: ContentResolver, private
         check(verifyOwnership(calendar)) { message(39) }
         val uri = resolver.insert(asSyncAdapter(CalendarContract.Events.CONTENT_URI), eventValues(calendar, event)) ?: error(message(40))
         val id = ContentUris.parseId(uri)
-        writeReminder(id, event.reminderMinutes)
+        completeReminder(id, event.reminderMinutes)
         return id.toString()
     }
 
@@ -174,7 +174,16 @@ class AndroidLocalCalendarGateway(private val provider: ContentResolver, private
             arrayOf(eventId, calendar.calendarId, event.identity.opaqueKey()))
         if (updated == 0) throw ManagedEventMissingException()
         check(updated == 1) { message(45) }
-        writeReminder(eventId.toLong(), event.reminderMinutes)
+        completeReminder(eventId.toLong(), event.reminderMinutes)
+    }
+
+    /** Auch ein Rechteverlust nach erfolgreichem Terminaufruf ist ein offener Teilvorgang. */
+    private fun completeReminder(eventId: Long, minutes: Int?) {
+        try {
+            writeReminder(eventId, minutes)
+        } catch (_: SecurityException) {
+            throw IllegalStateException(message(967))
+        }
     }
 
     /**
@@ -206,7 +215,7 @@ class AndroidLocalCalendarGateway(private val provider: ContentResolver, private
                     val id = cursor.getLong(0).toString()
                     result[id] = minOf(result[id] ?: Int.MAX_VALUE, cursor.getInt(1))
                 }
-            }
+            } ?: error(message(42))
         }
         return result
     }

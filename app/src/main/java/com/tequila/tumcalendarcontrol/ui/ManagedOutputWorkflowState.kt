@@ -10,6 +10,7 @@ import com.tequila.tumcalendarcontrol.i18n.message
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import com.tequila.tumcalendarcontrol.sync.DesiredCalendarEvent
 import com.tequila.tumcalendarcontrol.sync.ManagedSyncPreview
@@ -22,11 +23,12 @@ enum class GoogleConnectionVerification {
 /** Aufrufer prüft Voraussetzungen; Zustandsmaschine verwaltet nur laufende Anfrage und Token. */
 internal class ManagedOutputWorkflowState {
     var pending by mutableStateOf<com.tequila.tumcalendarcontrol.sync.PendingWrite?>(null)
-    var journalUnavailable by mutableStateOf(false)
+    var journalError by mutableStateOf<com.tequila.tumcalendarcontrol.sync.StorageStatus?>(null)
+    var journalRetry by mutableLongStateOf(0L)
     var inputs by mutableStateOf<WriteInputs?>(null)
     var confirmed: ManagedWritePlan? = null
     var cleanupRequest by mutableStateOf<CleanupRequest?>(null)
-    var cleanupToken by mutableStateOf(0L)
+    var cleanupToken by mutableLongStateOf(0L)
     var preview by mutableStateOf<ManagedSyncPreview?>(null)
     var desiredEvents by mutableStateOf<List<DesiredCalendarEvent>>(emptyList())
     var syncRequested by mutableStateOf(false)

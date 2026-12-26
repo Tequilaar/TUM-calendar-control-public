@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tequila.tumcalendarcontrol.sync.OutputTarget
+import com.tequila.tumcalendarcontrol.sync.StorageStatus
 import com.tequila.tumcalendarcontrol.sync.SyncChangeType
 import com.tequila.tumcalendarcontrol.ui.design.DesignActionPage
 import com.tequila.tumcalendarcontrol.ui.design.DesignFrostCard
@@ -72,7 +73,9 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
         DesignText(preview.desiredEventCount.toString(), 56, TextInset.testTag("write-count"), weight = FontWeight.Light)
         DesignText(tr(message(414, preview.desiredEventCount, state.managedSourceCandidateCount, state.managedManualCandidateCount)), 14, TextInset)
         val hint = when {
-            state.outputWorkflow.journalUnavailable -> message(989)
+            state.outputWorkflow.journalError == StorageStatus.DAMAGED -> message(955)
+            state.outputWorkflow.journalError == StorageStatus.UNSUPPORTED -> message(956)
+            state.outputWorkflow.journalError != null -> message(957)
             state.outputWorkflow.pending != null -> message(991)
             !state.freshPreview -> message(978)
             preview.desiredEventCount == 0 -> message(969)
@@ -81,6 +84,11 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
         }
         if (!running) {
             DesignText(tr(hint), 12, TextInset.testTag("write-scope-note"), muted = true)
+            if (state.outputWorkflow.journalError != null) {
+                DesignPillButton(tr(message(958)), Modifier.testTag("retry-write-journal"), primary = false) {
+                    state.outputWorkflow.journalRetry++
+                }
+            }
             if (state.canResume(state.currentWriteTargets)) {
                 preview.createTargets.forEach { target ->
                     DesignText(tr(message(975, target.outputLabel())), 13, TextInset, color = LocalDesignColors.current.accent)

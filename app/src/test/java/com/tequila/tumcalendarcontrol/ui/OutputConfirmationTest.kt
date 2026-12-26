@@ -43,6 +43,32 @@ class OutputConfirmationTest {
         assertFalse(s.managedSyncRequested)
     }
 
+    @Test fun interruptedCalendarCreationAndUnreadableJournalBlockNewConsent() {
+        val s = state()
+        s.privateSyncConfiguration = PrivateSyncConfiguration()
+        s.prepareCalendarWrite()
+        s.outputWorkflow.pending = PendingWrite(local)
+        s.requestReadyManagedSyncExecution()
+        assertFalse(s.managedSyncRequested)
+        s.outputWorkflow.pending = null
+        var blocked = true
+        val journal = object : WriteJournal {
+            override fun read(): PendingWrite? {
+                if (blocked) throw StorageBlocked(StorageStatus.UNSUPPORTED)
+                return null
+            }
+            override fun replace(expected: PendingWrite?, value: PendingWrite?) = error("read only")
+        }
+        s.readPendingWrite(journal)
+        assertEquals(StorageStatus.UNSUPPORTED, s.outputWorkflow.journalError)
+        s.requestReadyManagedSyncExecution()
+        assertFalse(s.managedSyncRequested)
+        blocked = false
+        s.readPendingWrite(journal)
+        assertNull(s.outputWorkflow.journalError)
+        assertFalse(s.managedSyncRequested)
+    }
+
     @Test fun changedInputsBlockBothConfirmationPathsAndQueuedWork() {
         val edits: List<(CalendarControlState) -> Unit> = listOf(
             { it.calendarReminderMinutes = 15 },
