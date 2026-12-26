@@ -56,7 +56,7 @@ private data class CleanupCourseGroup(
 )
 
 /**
- * Ziele wählen und (nur lesend) prüfen, Umfang wählen, Treffer zählen; „Weiter“ öffnet die zweite Bestätigung.
+ * Ziele und Umfang wählen. Erst eine erfolgreiche, lesende Inventur öffnet den Dialog mit den Trefferzahlen.
  * Seitenzustand bleibt in pageMemory, damit Rückkehr dieselbe Auswahl zeigt.
  */
 @Composable

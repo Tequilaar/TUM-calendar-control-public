@@ -26,7 +26,7 @@ internal object VerifiedCleanup {
         gateway: OwnedCalendarGateway,
         scope: ManagedEventCleanupScope,
     ): CleanupInventory {
-        check(!stored.ambiguousFor(calendar) && gateway.verifyOwnership(calendar))
+        check(!stored.ambiguousFor(calendar) && gateway.verifyInventoryOwnership(calendar))
         val filter = scope as? ManagedEventCleanupScope.SelectedIdentities
         val selected = filter?.forTarget(calendar.target)
         val rows = stored.filter { it.belongsTo(calendar) && (selected == null || it.identity in selected) }
@@ -108,7 +108,10 @@ internal object VerifiedCleanup {
                 if (auth != null || error is java.io.IOException || error is SecurityException) break
             }
         }
-        val after = runCatching { inspect(calendar, stored, gateway, scope) }.getOrNull()
+        val after = runCatching { inspect(calendar, stored, gateway, scope) }.getOrElse {
+            auth = it.targetFailureCode() ?: auth
+            null
+        }
         val confirmed = (removed + absent).filterTo(mutableSetOf()) { key ->
             after != null && key !in after.byKey && before.byKey[key] !in after.byKey.values
         }

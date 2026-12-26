@@ -1,8 +1,8 @@
 /*
  * Aufgabe: Bestätigte Ziele, kurzlebige Token und eigene Kalender mit kontrollierter Ausgabe/Rücknahme verbinden.
  * Ein-/Ausgabe: Bestätigte Ziele, private Konfiguration und Sitzungstoken -> kontrollierte Ausgabe-/Rücknahmeergebnisse.
- * Nebenwirkungen: Nur zuvor bestätigte eigene Kalenderaktionen über die Plattformadapter.
- * Nicht zuständig: iCal-Lesen, Berechtigungen, OAuth-Oberfläche, Ergebnisspeicherung, Fortschrittsdarstellung (nur Weitergabe
+ * Nebenwirkungen: Bestätigte Plattformaktionen, private Zielbindungen, Unterbrechungsnachweise und Prüfpunkte.
+ * Nicht zuständig: iCal-Lesen, Berechtigungen, OAuth-Oberfläche, Speicherung der Zusammenfassung, Fortschrittsdarstellung (nur Weitergabe
  *   von WriteControl) oder Hauptkalender.
  */
 package com.tequila.tumcalendarcontrol.sync

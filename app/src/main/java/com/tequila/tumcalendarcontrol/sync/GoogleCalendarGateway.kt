@@ -115,6 +115,11 @@ class GoogleCalendarGateway(private val api: GoogleCalendarApi) : OwnedCalendarG
         return (api.getCalendar(calendar.calendarId)?.accepts(calendar.calendarId) == true).also { if (it) verifiedCalendars += calendar.calendarId }
     }
 
+    override fun verifyInventoryOwnership(calendar: OwnedCalendarRef): Boolean {
+        verifiedCalendars.remove(calendar.calendarId)
+        return verifyOwnership(calendar)
+    }
+
     override fun snapshotManagedEvents(calendar: OwnedCalendarRef): Map<String, List<ManagedEventSnapshot>>? {
         check(verifyOwnership(calendar)) { message(62) }
         return api.snapshotManagedEvents(calendar.calendarId)
@@ -143,8 +148,7 @@ class GoogleCalendarGateway(private val api: GoogleCalendarApi) : OwnedCalendarG
     override fun remove(calendar: OwnedCalendarRef, eventId: String) = removeChecked(calendar, eventId, null)
 
     override fun removeChecked(calendar: OwnedCalendarRef, eventId: String, expectedKey: String?): ManagedEventRemovalOutcome {
-        verifiedCalendars.remove(calendar.calendarId)
-        check(verifyOwnership(calendar)) { message(65) }
+        check(verifyInventoryOwnership(calendar)) { message(65) }
         return api.deleteChecked(calendar.calendarId, eventId, expectedKey)
     }
 }

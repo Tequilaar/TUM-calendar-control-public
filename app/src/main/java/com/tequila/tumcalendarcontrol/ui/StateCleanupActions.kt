@@ -1,6 +1,6 @@
 /*
  * Aufgabe: Aktionen des CalendarControlState zur Bereinigung geschriebener Termine: Seite vorbereiten, Ziele lesen lassen,
- *   Bereich bestimmen und Rücknahme anfragen (aus CalendarControlState ausgelagert, Verhalten unverändert).
+ *   Bereich bestimmen und eine Rücknahme nur nach aktueller Inventur und Bestätigung anfordern.
  * Ein-/Ausgabe: Nutzerauswahl (Kurse, Zeitraum, Ziele) und gelesene Zielkataloge -> Bereinigungsbereich und Operationsanfrage.
  * Nebenwirkungen: Keine externen Aktionen; Lesen und Löschen in Kalendern führt CalendarControlApp nach Bestätigung aus.
  * Nicht zuständig: Kalenderzugriff, Ausgabe neuer Termine oder Darstellung.

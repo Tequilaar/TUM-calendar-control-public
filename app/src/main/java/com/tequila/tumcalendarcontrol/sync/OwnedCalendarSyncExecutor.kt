@@ -17,6 +17,8 @@ class ManagedEventMissingException : IllegalStateException()
 
 interface OwnedCalendarGateway {
     fun verifyOwnership(calendar: OwnedCalendarRef): Boolean
+    /** Jede Bereinigungsinventur benötigt einen neuen Eigentumsnachweis, auch bei leerem Ergebnis. */
+    fun verifyInventoryOwnership(calendar: OwnedCalendarRef): Boolean = verifyOwnership(calendar)
     fun findEventIdsByIdentity(calendar: OwnedCalendarRef, identity: ManagedEventIdentity): List<String>
     /** Nur ausdrücklich vollständige Bereinigung; liefert App-markierte Termin-IDs, niemals Inhalte. */
     fun findAllManagedEventIds(calendar: OwnedCalendarRef): List<String>

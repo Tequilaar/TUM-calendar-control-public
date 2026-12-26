@@ -133,6 +133,26 @@ class GoogleTransportSafetyTest {
         }
     }
 
+    @Test fun ownershipMustStillHoldAfterSuccessfulDeleteBeforeDroppingTheMapping() {
+        val mapping = StoredEventMapping(target.target, id, "e", "old", target.calendarId)
+        val listed = 200 to """{"items":[$item]}"""
+        val downgraded = 200 to """{"id":"c","accessRole":"reader"}"""
+        for (finalRole in listOf(downgraded, 401 to "", role)) {
+            val wire = Wire(calendar, role, listed, calendar, role, 200 to item, 204 to "",
+                calendar, finalRole, 200 to """{"items":[]}""")
+            val result = OwnedCalendarSyncExecutor().rollback(target, listOf(mapping), GoogleCalendarGateway(wire.api),
+                ManagedEventCleanupScope.AllManagedEvents)
+            val confirmed = finalRole == role
+            assertEquals(if (confirmed) 1 else 0, result.cleanupSummary!!.removedNowCount)
+            assertEquals(if (confirmed) 0 else 1, result.unverifiedCount)
+            assertEquals(if (confirmed) emptyList() else listOf(mapping), result.mappings)
+            assertEquals(finalRole.first == 401, result.failureCode == TargetFailureCode.GOOGLE_AUTHORIZATION_EXPIRED)
+            assertEquals(1, wire.calls.count { it.method == "DELETE" })
+            assertEquals(if (confirmed) 10 else 9, wire.calls.size)
+            assertTrue(wire.calls[8].path.contains("calendarList/c"))
+        }
+    }
+
     @Test fun changedMarkerNeverReachesMutation() {
         val bad = 200 to item.replace(key, "a".repeat(64))
         val wire = Wire(bad, bad)
