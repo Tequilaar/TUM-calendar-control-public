@@ -9,6 +9,7 @@
  */
 package com.tequila.tumcalendarcontrol.ui
 
+import com.tequila.tumcalendarcontrol.sync.boundTo
 import com.tequila.tumcalendarcontrol.i18n.message
 
 import android.widget.FrameLayout
@@ -116,7 +117,7 @@ fun WidgetSettingsScreen(state: CalendarControlState) {
     var pinFeedback by remember { mutableStateOf<String?>(null) }
     val size = current?.size ?: WidgetSize.valueOf(defaultPreview)
     // Eigene geschriebene Termine, sonst synthetische Beispiele (dann mit Hinweis); beides nur zur Vorschau.
-    val written = remember(context) { runCatching { ScheduleWidgetModel.eventsFrom(RuleLedgerPreferences(context).load().mappings) }.getOrDefault(emptyList()) }
+    val written = remember(context, state.privateSyncConfiguration, state.ruleLedger.mappings) { runCatching { ScheduleWidgetModel.eventsFrom(RuleLedgerPreferences(context).load().mappings.boundTo(state.privateSyncConfiguration)) }.getOrDefault(emptyList()) }
     val clock = LocalWidgetPreviewClock.current
     val now = remember(clock) { clock.now() }
     val events = written.ifEmpty { sampleEvents(now) }

@@ -54,18 +54,21 @@ class TargetReadbackRegressionTest {
         val mapping = StoredEventMapping(calendar.target, identity, "moved-to-another-calendar", "old", "previous")
         val result = OwnedCalendarSyncExecutor().rollback(calendar, listOf(mapping), gateway, ManagedEventCleanupScope.SelectedIdentities(setOf(identity)))
         assertTrue(gateway.operations.isEmpty())
-        assertEquals(0, result.cleanupSummary!!.removedNowCount)
-        assertEquals(1, result.cleanupSummary.alreadyAbsentCount)
+        assertEquals(listOf(mapping), result.mappings)
+        assertTrue(result.failureSummary != null)
     }
 
-    @Test fun legacyCleanupCatalogIsFilledByReadOnlyIdentityChecks() {
+    @Test fun legacyCatalogRequiresBindingBeforeReadOnlyIdentityChecks() {
         val fake = FakeOwnedCalendarGateway(setOf("owned"))
         val gateway = object : OwnedCalendarGateway by fake {
             override fun findEventIdsByIdentity(calendar: OwnedCalendarRef, identity: ManagedEventIdentity) = listOf("existing")
             override fun readEvent(calendar: OwnedCalendarRef, eventId: String, identity: ManagedEventIdentity) = event
         }
         val legacy = StoredEventMapping(calendar.target, identity, "old", "fingerprint")
-        val result = ManagedCleanupCatalog.read(listOf(legacy), listOf(TargetBinding(calendar, gateway)))
+        val blocked = ManagedCleanupCatalog.read(listOf(legacy), listOf(TargetBinding(calendar, gateway)))
+        assertEquals(1, blocked.failedCount)
+        assertEquals(listOf(legacy), blocked.mappings)
+        val result = ManagedCleanupCatalog.read(listOf(legacy.copy(calendarId = calendar.calendarId)), listOf(TargetBinding(calendar, gateway)))
         assertEquals(1, result.checkedCount)
         assertEquals(0, result.failedCount)
         assertEquals(event, result.mappings.single().writtenEvent)

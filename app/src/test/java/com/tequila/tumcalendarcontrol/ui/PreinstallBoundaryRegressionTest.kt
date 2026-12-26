@@ -72,7 +72,7 @@ class PreinstallBoundaryRegressionTest {
         val event = DesiredCalendarEvent(ManagedEventIdentity("old", "old-instance"), "Synthetic old", start, start.plusSeconds(3600), AttendanceState.MUST_ATTEND)
         val mapping = StoredEventMapping(OutputTarget.LOCAL_CALENDAR, event.identity, "old-event", "fingerprint", "owned", event)
         val restored = RuleLedgerCodec.decode(RuleLedgerCodec.encode(RuleLedger(mappings = listOf(mapping))))
-        val state = CalendarControlState(initialCourses = emptyList(), initialRuleLedger = restored)
+        val state = CalendarControlState(initialCourses = emptyList(), initialRuleLedger = restored, initialPrivateSyncConfiguration = com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration(localCalendarId = "owned"))
         assertEquals(setOf(event.identity), state.cleanupIdentities(setOf("old"), null, null))
         assertEquals(setOf(event.identity), state.cleanupIdentities(null, LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-01")))
         assertFalse(RuleLedgerBackupCodec.encode(restored).contains("old-event"))
@@ -117,7 +117,7 @@ class PreinstallBoundaryRegressionTest {
             StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "local-event", "f", "local", local),
             StoredEventMapping(OutputTarget.GOOGLE_CALENDAR, identity, "google-event", "g", "google", google),
         )
-        val state = CalendarControlState(initialCourses = emptyList(), initialRuleLedger = RuleLedger(mappings = mappings))
+        val state = CalendarControlState(initialCourses = emptyList(), initialRuleLedger = RuleLedger(mappings = mappings), initialPrivateSyncConfiguration = com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration(localCalendarId = "local", googleCalendarId = "google"))
         val scope = state.selectedCleanupScope(null, LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-01"), OutputTarget.entries.toSet())
         assertEquals(setOf(identity), scope.forTarget(OutputTarget.LOCAL_CALENDAR))
         assertTrue(scope.forTarget(OutputTarget.GOOGLE_CALENDAR).isEmpty())

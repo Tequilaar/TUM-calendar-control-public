@@ -8,6 +8,7 @@
  */
 package com.tequila.tumcalendarcontrol.ui
 
+import com.tequila.tumcalendarcontrol.sync.boundTo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.tequila.tumcalendarcontrol.i18n.message
@@ -257,7 +258,7 @@ class CalendarControlState(
             .map { ManagedEventIdentity(it.sourceUid, it.instanceKey) }
             .toSet()
         val targets = managedSyncPreview?.targetChanges?.keys ?: enabledOutputTargets()
-        return ruleLedger.mappings.filter { it.identity in cancelled && it.target in targets }
+        return ruleLedger.mappings.boundTo(privateSyncConfiguration).filter { it.identity in cancelled && it.target in targets }
             .distinctBy { it.identity to it.target }
             .size
     }
@@ -479,7 +480,7 @@ class CalendarControlState(
             overrides = courses.associate { it.id to it.localOverride },
             mustAttendReminder = calendarReminderMinutes,
         )
-        managedSyncPreview = ManagedSyncEngine().preview(managedDesiredEvents, ruleLedger.mappings, targets)
+        managedSyncPreview = ManagedSyncEngine().preview(managedDesiredEvents, ruleLedger.mappings, targets, privateSyncConfiguration)
         navigation.openManagedSyncPreview()
     }
 
@@ -505,7 +506,7 @@ class CalendarControlState(
     fun toggleCurrentWriteTarget(target: OutputTarget) {
         if (managedSyncInProgress || managedSyncPreview == null) return
         val targets = if (target in currentWriteTargets) currentWriteTargets - target else currentWriteTargets + target
-        managedSyncPreview = ManagedSyncEngine().preview(managedDesiredEvents, ruleLedger.mappings, targets)
+        managedSyncPreview = ManagedSyncEngine().preview(managedDesiredEvents, ruleLedger.mappings, targets, privateSyncConfiguration)
     }
 
     /** „Nur bereite Kalender“ ausdrücklich wählen; normale Bestätigung niemals still auf weniger Ziele reduzieren. */

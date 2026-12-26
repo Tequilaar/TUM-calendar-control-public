@@ -14,6 +14,7 @@ import org.junit.Test
 class TargetStateReconcilerTest {
     private val first = event("uid-a", "first", "课程 A")
     private val second = event("uid-b", "second", "课程 B")
+    private val calendar = OwnedCalendarRef(OutputTarget.LOCAL_CALENDAR, "local", AppOwnedCalendarContract.OWNERSHIP_MARKER)
     private val planner = SyncDiffPlanner()
 
     @Test
@@ -24,7 +25,7 @@ class TargetStateReconcilerTest {
         )
         val actual = mapOf("changed" to ActualManagedEvent("changed", "外部修改后的指纹"))
 
-        val findings = TargetStateReconciler().reconcile(listOf(first, second), mappings, actual)
+        val findings = TargetStateReconciler().reconcile(listOf(first, second), mappings, actual, calendar)
 
         assertEquals(TargetStateCode.MISSING_IN_TARGET, findings.single { it.eventId == "missing" }.code)
         assertEquals(TargetStateCode.CHANGED_IN_TARGET, findings.single { it.eventId == "changed" }.code)
@@ -39,12 +40,12 @@ class TargetStateReconcilerTest {
             "b" to ActualManagedEvent("b", planner.run { sameTimeSecond.fingerprint() }),
         )
 
-        assertEquals(2, TargetStateReconciler().reconcile(listOf(first, sameTimeSecond), mappings, actual).size)
+        assertEquals(2, TargetStateReconciler().reconcile(listOf(first, sameTimeSecond), mappings, actual, calendar).size)
     }
 
     private fun event(uid: String, key: String, title: String) = DesiredCalendarEvent(
         ManagedEventIdentity(uid, key), title, Instant.parse("2026-10-01T08:00:00Z"), Instant.parse("2026-10-01T09:00:00Z"), AttendanceState.MUST_ATTEND, "合成地点",
     )
 
-    private fun mapping(event: DesiredCalendarEvent, eventId: String) = StoredEventMapping(OutputTarget.LOCAL_CALENDAR, event.identity, eventId, planner.run { event.fingerprint() })
+    private fun mapping(event: DesiredCalendarEvent, eventId: String) = StoredEventMapping(OutputTarget.LOCAL_CALENDAR, event.identity, eventId, planner.run { event.fingerprint() }, "local")
 }

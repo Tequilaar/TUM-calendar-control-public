@@ -102,10 +102,12 @@ class ClassLiveTest {
         com.tequila.tumcalendarcontrol.i18n.AppLanguagePreferences(app).save(com.tequila.tumcalendarcontrol.i18n.AppLanguage.CHINESE)
         val identity = ManagedEventIdentity("uid-live", "1")
         val written = DesiredCalendarEvent(identity, "Synthetik Signalverarbeitung", at(10, 15), at(11, 45), AttendanceState.MUST_ATTEND, "Hörsaal 1 (0000.00.001)")
-        RuleLedgerPreferences(app).save(RuleLedger(mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "e1", "f1", writtenEvent = written))))
+        RuleLedgerPreferences(app).save(RuleLedger(mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "e1", "f1", "local", writtenEvent = written))))
         CourseShortNames(app).set("uid-live", "SVS")
         ClassLiveSettingsStore(app).save(on)
-        ClassLiveScheduler.refresh(app, now, zone)
+        ClassLiveScheduler.refreshBound(app, now, zone) {
+            com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration(localCalendarId = "local")
+        }
         val posted = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
         assertEquals("下一节 10:15：SVS", posted.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(posted.flags and Notification.FLAG_ONGOING_EVENT != 0)

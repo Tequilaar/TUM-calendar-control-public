@@ -13,6 +13,8 @@ import com.tequila.tumcalendarcontrol.i18n.concatenateMessages
 data class ManagedSyncPreview(
     val desiredEventCount: Int,
     val targetChanges: Map<OutputTarget, List<SyncChange>>,
+    val recoveryTargets: Set<OutputTarget> = emptySet(),
+    val createTargets: Set<OutputTarget> = emptySet(),
 )
 
 data class TargetBinding(val calendar: OwnedCalendarRef, val gateway: OwnedCalendarGateway)
@@ -57,11 +59,16 @@ class ManagedSyncEngine(
     private val planner: SyncDiffPlanner = SyncDiffPlanner(),
 ) {
     /** Vorschau greift nicht auf Zielkalender zu; berechnet Änderungen anhand gespeicherter App-Zuordnungen. */
-    fun preview(desired: List<DesiredCalendarEvent>, mappings: List<StoredEventMapping>, targets: Set<OutputTarget>): ManagedSyncPreview =
+    fun preview(desired: List<DesiredCalendarEvent>, mappings: List<StoredEventMapping>, targets: Set<OutputTarget>, configuration: PrivateSyncConfiguration = PrivateSyncConfiguration()): ManagedSyncPreview =
         ManagedSyncPreview(
             desiredEventCount = desired.size,
+            recoveryTargets = targets.filterTo(mutableSetOf()) { mappings.needsRecovery(it, configuration.calendarIdFor(it)) },
+            createTargets = targets.filterTo(mutableSetOf()) { target ->
+                configuration.calendarIdFor(target).isEmpty() && mappings.none { it.target == target }
+            },
             targetChanges = targets.associateWith { target ->
-                planner.plan(desired, mappings.filter { it.target == target }.map { ManagedEventMapping(it.identity, it.targetEventId, it.fingerprint) })
+                if (mappings.needsRecovery(target, configuration.calendarIdFor(target))) return@associateWith emptyList()
+                planner.plan(desired, mappings.boundTo(configuration).filter { it.target == target }.map { ManagedEventMapping(it.identity, it.targetEventId, it.fingerprint) })
             },
         )
 

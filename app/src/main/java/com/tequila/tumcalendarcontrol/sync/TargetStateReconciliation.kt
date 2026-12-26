@@ -28,9 +28,10 @@ class TargetStateReconciler(private val planner: SyncDiffPlanner = SyncDiffPlann
         desired: List<DesiredCalendarEvent>,
         mappings: List<StoredEventMapping>,
         actualByEventId: Map<String, ActualManagedEvent>,
+        calendar: OwnedCalendarRef,
     ): List<TargetStateFinding> {
         val desiredByIdentity = desired.associateBy(DesiredCalendarEvent::identity)
-        return mappings.mapNotNull { mapping ->
+        return mappings.filter { it.belongsTo(calendar) }.mapNotNull { mapping ->
             val event = desiredByIdentity[mapping.identity] ?: return@mapNotNull null
             val actual = actualByEventId[mapping.targetEventId]
             val code = when {

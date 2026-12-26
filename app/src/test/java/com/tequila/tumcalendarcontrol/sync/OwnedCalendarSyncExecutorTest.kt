@@ -52,7 +52,7 @@ class OwnedCalendarSyncExecutorTest {
         val newEvent = DesiredCalendarEvent(newIdentity, "新合成课程", Instant.parse(newIdentity.instanceKey), Instant.parse(newIdentity.instanceKey).plusSeconds(3600), AttendanceState.CHOOSE_TO_ATTEND)
         val gateway = FakeOwnedCalendarGateway(setOf("local"))
         val local = OwnedCalendarRef(OutputTarget.LOCAL_CALENDAR, "local", "tum-calendar-control")
-        val mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, oldIdentity, "old-event", "旧指纹"))
+        val mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, oldIdentity, "old-event", "旧指纹", "local"))
 
         val result = OwnedCalendarSyncExecutor().execute(local, listOf(newEvent), mappings, gateway)
 
@@ -79,7 +79,7 @@ class OwnedCalendarSyncExecutorTest {
     @Test fun `全量清理会恢复删除映射丢失但仍有应用标记的旧事件`() {
         val gateway = FakeOwnedCalendarGateway(setOf("local"), allManagedIds = listOf("mapped", "orphaned"))
         val local = OwnedCalendarRef(OutputTarget.LOCAL_CALENDAR, "local", "tum-calendar-control")
-        val mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "mapped", "旧指纹"))
+        val mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "mapped", "旧指纹", "local"))
 
         val result = OwnedCalendarSyncExecutor().rollback(local, mappings, gateway)
 
@@ -96,6 +96,7 @@ class OwnedCalendarSyncExecutorTest {
                 ManagedEventIdentity("synthetic-$index", "instance-$index"),
                 "mapped-$index",
                 "旧指纹",
+                "local",
             )
         }
         val gateway = FakeOwnedCalendarGateway(
@@ -119,7 +120,7 @@ class OwnedCalendarSyncExecutorTest {
             retainedAfterRemovalIds = setOf("mapped"),
         )
         val local = OwnedCalendarRef(OutputTarget.LOCAL_CALENDAR, "local", "tum-calendar-control")
-        val mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "mapped", "旧指纹"))
+        val mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "mapped", "旧指纹", "local"))
 
         val result = OwnedCalendarSyncExecutor().rollback(local, mappings, gateway)
 
@@ -138,7 +139,7 @@ class OwnedCalendarSyncExecutorTest {
             removalOutcomes = mapOf("missing" to ManagedEventRemovalOutcome.ALREADY_ABSENT),
         )
         val local = OwnedCalendarRef(OutputTarget.LOCAL_CALENDAR, "local", "tum-calendar-control")
-        val mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "missing", "旧指纹"))
+        val mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "missing", "旧指纹", "local"))
 
         val result = OwnedCalendarSyncExecutor().rollback(local, mappings, gateway)
 
@@ -153,8 +154,8 @@ class OwnedCalendarSyncExecutorTest {
         val gateway = FakeOwnedCalendarGateway(setOf("local"), mapOf(identity to listOf("first"), otherIdentity to listOf("other")))
         val local = OwnedCalendarRef(OutputTarget.LOCAL_CALENDAR, "local", "tum-calendar-control")
         val mappings = listOf(
-            StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "first", "旧指纹"),
-            StoredEventMapping(OutputTarget.LOCAL_CALENDAR, otherIdentity, "other", "旧指纹"),
+            StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "first", "旧指纹", "local"),
+            StoredEventMapping(OutputTarget.LOCAL_CALENDAR, otherIdentity, "other", "旧指纹", "local"),
         )
 
         val result = OwnedCalendarSyncExecutor().rollback(

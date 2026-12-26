@@ -36,9 +36,9 @@ class PreinstallFixRegressionTest {
         val state = state(SavedSourceSnapshots(latest = snapshot(item(), item("synthetic-b"))))
         assertTrue(state.cleanupIdentities(emptySet(), null, null).isEmpty())
     }
-    @Test fun missingTargetIsRecreated() {
+    @Test fun missingEventInConfirmedCalendarIsRecreated() {
         val event = DesiredCalendarEvent(ManagedEventIdentity("synthetic", "one"), "Synthetic", start, start.plusSeconds(3600), AttendanceState.MUST_ATTEND)
-        val mapping = StoredEventMapping(OutputTarget.LOCAL_CALENDAR, event.identity, "deleted-event", SyncDiffPlanner().run { event.fingerprint() })
+        val mapping = StoredEventMapping(OutputTarget.LOCAL_CALENDAR, event.identity, "deleted-event", SyncDiffPlanner().run { event.fingerprint() }, "synthetic-owned")
         val gateway = FakeOwnedCalendarGateway(setOf("synthetic-owned"))
         val result = OwnedCalendarSyncExecutor().execute(OwnedCalendarRef(OutputTarget.LOCAL_CALENDAR, "synthetic-owned", "tum-calendar-control"), listOf(event), listOf(mapping), gateway)
         assertEquals(SyncChangeType.CREATE, result.changes.single().type)

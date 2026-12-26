@@ -107,9 +107,9 @@ class OwnedCalendarSyncExecutor(private val planner: SyncDiffPlanner = SyncDiffP
         control: WriteControl = WriteControl(),
         onCheckpoint: (List<StoredEventMapping>) -> Unit = {},
     ): TargetSyncResult {
-        if (!gateway.verifyOwnership(calendar)) return TargetSyncResult(calendar.target, storedMappings, emptyList(), message(98), failedCount = desired.size)
-        val targetMappings = storedMappings.filter { it.target == calendar.target }
-        val otherMappings = storedMappings.filterNot { it.target == calendar.target }
+        if (storedMappings.ambiguousFor(calendar) || !gateway.verifyOwnership(calendar)) return TargetSyncResult(calendar.target, storedMappings, emptyList(), message(98), failedCount = desired.size)
+        val targetMappings = storedMappings.filter { it.belongsTo(calendar) }
+        val otherMappings = storedMappings.filterNot { it.belongsTo(calendar) }
         val next = targetMappings.associateBy { it.identity }.toMutableMap()
         val completed = mutableListOf<SyncChange>()
         val failures = mutableListOf<Throwable>()
@@ -167,9 +167,9 @@ class OwnedCalendarSyncExecutor(private val planner: SyncDiffPlanner = SyncDiffP
         gateway: OwnedCalendarGateway,
         scope: ManagedEventCleanupScope = ManagedEventCleanupScope.AllManagedEvents,
     ): TargetSyncResult {
-        if (!gateway.verifyOwnership(calendar)) return TargetSyncResult(calendar.target, storedMappings, emptyList(), message(101))
-        val targetMappings = storedMappings.filter { it.target == calendar.target }
-        val otherMappings = storedMappings.filterNot { it.target == calendar.target }
+        if (storedMappings.ambiguousFor(calendar) || !gateway.verifyOwnership(calendar)) return TargetSyncResult(calendar.target, storedMappings, emptyList(), message(101))
+        val targetMappings = storedMappings.filter { it.belongsTo(calendar) }
+        val otherMappings = storedMappings.filterNot { it.belongsTo(calendar) }
         val selectedMappings = when (scope) {
             ManagedEventCleanupScope.AllManagedEvents -> targetMappings
             is ManagedEventCleanupScope.SelectedIdentities -> targetMappings.filter { it.identity in scope.forTarget(calendar.target) }

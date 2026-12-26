@@ -50,8 +50,8 @@ class ManagedSyncEngineTest {
         val googleIdentity = ManagedEventIdentity("google-uid", "google-instance")
         val result = ManagedSyncEngine().rollback(
             mappings = listOf(
-                StoredEventMapping(OutputTarget.LOCAL_CALENDAR, localIdentity, "local-mapped", "old"),
-                StoredEventMapping(OutputTarget.GOOGLE_CALENDAR, googleIdentity, "google-mapped", "old"),
+                StoredEventMapping(OutputTarget.LOCAL_CALENDAR, localIdentity, "local-mapped", "old", "local"),
+                StoredEventMapping(OutputTarget.GOOGLE_CALENDAR, googleIdentity, "google-mapped", "old", "google"),
             ),
             bindings = listOf(
                 TargetBinding(OwnedCalendarRef(OutputTarget.LOCAL_CALENDAR, "local", "tum-calendar-control"), localGateway),

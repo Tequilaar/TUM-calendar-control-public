@@ -8,6 +8,9 @@
  */
 package com.tequila.tumcalendarcontrol.notify
 
+import com.tequila.tumcalendarcontrol.sync.boundTo
+import com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration
+import com.tequila.tumcalendarcontrol.sync.PrivateSyncConfigurationStore
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -23,9 +26,16 @@ object ClassLiveScheduler {
 
     /** Aufruf nach Einstellungsänderung, beim Verlassen der App, durch den Wecker und bei Zeit-/Zeitzonenwechsel. */
     fun refresh(context: Context, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()) {
+        refreshBound(context, now, zone) { PrivateSyncConfigurationStore(context.applicationContext).load() }
+    }
+
+    /** Nur aktuell gebundene Ziele zulassen. Fehlende Konfiguration darf keine fremde Anzeige freigeben. */
+    internal fun refreshBound(context: Context, now: Instant, zone: ZoneId, configuration: () -> PrivateSyncConfiguration) {
         val app = context.applicationContext
         val settings = ClassLiveSettingsStore(app).load()
-        val events = if (settings.enabled) runCatching { ScheduleWidgetModel.eventsFrom(RuleLedgerPreferences(app).load().mappings) }.getOrDefault(emptyList()) else emptyList()
+        val events = if (settings.enabled) runCatching {
+            ScheduleWidgetModel.eventsFrom(RuleLedgerPreferences(app).load().mappings.boundTo(configuration()))
+        }.getOrDefault(emptyList()) else emptyList()
         val plan = ClassLivePlanner.plan(events, settings, now)
         val current = plan.current
         if (current == null) ClassLiveNotifier.cancel(app)

@@ -9,6 +9,7 @@
  */
 package com.tequila.tumcalendarcontrol.widget
 
+import com.tequila.tumcalendarcontrol.sync.boundTo
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -87,7 +88,10 @@ object ScheduleWidgets {
         val placed = providers.map { (type, size) -> size to manager.getAppWidgetIds(ComponentName(app, type)) }.filter { it.second.isNotEmpty() }
         if (placed.isEmpty()) return
         val ledger = runCatching { RuleLedgerPreferences(app).load() }.getOrNull()
-        val events = ledger?.let { ScheduleWidgetModel.eventsFrom(it.mappings) }.orEmpty()
+        val events = runCatching {
+            val config = com.tequila.tumcalendarcontrol.sync.PrivateSyncConfigurationStore(app).load()
+            ScheduleWidgetModel.eventsFrom(ledger?.mappings.orEmpty().boundTo(config))
+        }.getOrDefault(emptyList())
         val manual = ledger?.manualEvents.orEmpty()
         val preferences = WidgetPreferences(app)
         val settings = preferences.load()

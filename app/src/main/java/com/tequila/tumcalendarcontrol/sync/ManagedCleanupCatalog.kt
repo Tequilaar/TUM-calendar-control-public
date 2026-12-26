@@ -15,7 +15,12 @@ object ManagedCleanupCatalog {
         var checked = 0
         var failed = 0
         val next = mappings.map { mapping ->
-            val binding = bindings.firstOrNull { it.calendar.target == mapping.target } ?: return@map mapping
+            if (bindings.none { it.calendar.target == mapping.target }) return@map mapping
+            val binding = bindings.singleOrNull { mapping.belongsTo(it.calendar) }
+            if (binding == null) {
+                if (mapping.calendarId.isNullOrBlank() || bindings.count { mapping.belongsTo(it.calendar) } > 1) failed++
+                return@map mapping
+            }
             runCatching {
                 check(binding.gateway.verifyOwnership(binding.calendar))
                 val ids = binding.gateway.findEventIdsByIdentity(binding.calendar, mapping.identity)
@@ -24,7 +29,9 @@ object ManagedCleanupCatalog {
                 val actual = binding.gateway.readEvent(binding.calendar, ids.single(), mapping.identity)
                     ?: error(message(88))
                 checked += 1
-                mapping.copy(calendarId = binding.calendar.calendarId, targetEventId = ids.single(), writtenEvent = actual)
+                check(actual.identity == mapping.identity)
+                check(mappings.none { it !== mapping && it.belongsTo(binding.calendar) && it.targetEventId == ids.single() })
+                mapping.copy(targetEventId = ids.single(), writtenEvent = actual)
             }.getOrElse { failed += 1; mapping }
         }
         return CleanupCatalogReadResult(next, checked, failed)

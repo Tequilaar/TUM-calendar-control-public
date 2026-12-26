@@ -72,8 +72,8 @@ class CourseShortNamePagesTest {
     @Test fun `本周组件设置里填写简写`() {
         val identity = ManagedEventIdentity("uid-syn", "1")
         val written = DesiredCalendarEvent(identity, "Synthetik Signalverarbeitung", Instant.parse("2026-10-22T08:00:00Z"), Instant.parse("2026-10-22T09:30:00Z"), AttendanceState.MUST_ATTEND, "Raum 1")
-        RuleLedgerPreferences(context).save(RuleLedger(mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "e1", "f1", writtenEvent = written))))
-        val state = lightState().also { it.open(AppScreen.WIDGETS) }
+        RuleLedgerPreferences(context).save(RuleLedger(mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "e1", "f1", "local", writtenEvent = written))))
+        val state = lightState().also { it.privateSyncConfiguration = it.privateSyncConfiguration.copy(localCalendarId = "local"); it.open(AppScreen.WIDGETS) }
         composeRule.setContent { CompositionLocalProvider(LocalWidgetPreviewClock provides fixedClock) { CalendarControlSurface(state) } }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widgets-content").performScrollToNode(hasTestTag("widgets-short-uid-syn"))

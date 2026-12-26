@@ -7,6 +7,7 @@
  */
 package com.tequila.tumcalendarcontrol.ui
 
+import com.tequila.tumcalendarcontrol.sync.boundTo
 import com.tequila.tumcalendarcontrol.i18n.message
 import com.tequila.tumcalendarcontrol.sync.ManagedEventCleanupScope
 import com.tequila.tumcalendarcontrol.sync.ManagedEventIdentity
@@ -77,7 +78,7 @@ fun CalendarControlState.cleanupIdentities(
     .toSet()
 
 fun CalendarControlState.cleanupOccurrencesForTargets(targets: Set<OutputTarget>): List<SourceCalendarOccurrence> {
-    val written = ruleLedger.mappings.filter { it.target in targets }.mapNotNull { it.writtenEvent }.map {
+    val written = ruleLedger.mappings.boundTo(privateSyncConfiguration).filter { it.target in targets }.mapNotNull { it.writtenEvent }.map {
         SourceCalendarOccurrence(it.identity.sourceUid, it.identity.instanceKey, it.title, it.startsAt, it.endsAt, false, location = it.location)
     }
     val known = written.map { it.identity }.toSet()

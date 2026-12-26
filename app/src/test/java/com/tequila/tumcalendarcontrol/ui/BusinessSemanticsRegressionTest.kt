@@ -83,8 +83,9 @@ class BusinessSemanticsRegressionTest {
 
     @Test fun `来源取消映射会在预览中单独计数且不会进入普通候选`() {
         val cancelled = occurrence("uid-a", "a", "Synthetic Cancelled", t1, cancelled = true)
-        val mapping = StoredEventMapping(OutputTarget.LOCAL_CALENDAR, ManagedEventIdentity("uid-a", "a"), "event-a", "old")
+        val mapping = StoredEventMapping(OutputTarget.LOCAL_CALENDAR, ManagedEventIdentity("uid-a", "a"), "event-a", "old", "local")
         val state = state(listOf(cancelled), RuleLedger(mappings = listOf(mapping)))
+        state.privateSyncConfiguration = state.privateSyncConfiguration.copy(localCalendarId = "local")
         state.setSyncDestinationEnabled(SyncDestination.LOCAL_CALENDAR, true)
         state.requestManagedSyncPreview()
 
