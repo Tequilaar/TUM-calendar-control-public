@@ -966,4 +966,6 @@
     <string name="msg_0964" formatted="false">"Keep the original and restore only the readable data on this device. No calendar changes."</string>
     <string name="msg_0965" formatted="false">"The target changed. Check the differences again before confirming."</string>
     <string name="msg_0966" formatted="false">" · Failed {0} · To verify {1}"</string>
+    <string name="msg_0967" formatted="false">"Writing paused. Verify the last result before continuing."</string>
+    <string name="msg_0968" formatted="false">" · To verify {0}"</string>
 </resources>

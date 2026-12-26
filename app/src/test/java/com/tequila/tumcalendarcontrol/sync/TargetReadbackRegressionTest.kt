@@ -46,7 +46,9 @@ class TargetReadbackRegressionTest {
         val result = ManagedSyncEngine().execute(listOf(event, second), emptyList(), listOf(TargetBinding(calendar, gateway))) { checkpoints += it }
         assertEquals(1, result.createdCount)
         assertEquals(1, result.mappings.size)
-        assertEquals(1, result.targetResults.single().failedCount)
+        assertEquals(0, result.targetResults.single().failedCount)
+        assertEquals(1, result.targetResults.single().unverifiedCount)
+        assertNotNull(result.failureSummary)
     }
 
     @Test fun staleMappingCannotDeleteAnUnmarkedEventId() {

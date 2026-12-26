@@ -18,7 +18,7 @@ data class WriteProgress(
 )
 
 /**
- * Anhalten wirkt nur zwischen zwei Terminen: ein begonnener Termin wird fertig geschrieben und als Prüfpunkt gespeichert.
+ * Vor jedem externen Schritt anhalten. Ergebnisse bereits abgeschlossener Aufrufe lokal sichern.
  * Bereits geschriebene Termine bleiben im Kalender; eine erneute Ausgabe erkennt sie als unverändert.
  */
 class WriteControl(private val onProgress: (WriteProgress) -> Unit = {}) {
@@ -27,8 +27,19 @@ class WriteControl(private val onProgress: (WriteProgress) -> Unit = {}) {
     @Volatile internal var targetCount = 1
 
     val stopRequested: Boolean get() = stop.get()
+    internal var blocked = false
+        private set
+    internal val halted: Boolean get() = blocked || stopRequested
+    internal var approved: Map<OutputTarget, List<SyncChange>>? = null
+    internal var beforeMutation: (OwnedCalendarRef, SyncChange) -> Unit = { _, _ -> }
+    internal var settled: (OwnedCalendarRef, ManagedEventIdentity) -> Unit = { _, _ -> }
+
+    internal fun block() { blocked = true }
+    internal fun guard() { if (halted) throw WritePaused() }
 
     fun requestStop() { stop.set(true) }
 
     internal fun report(target: OutputTarget, done: Int, total: Int) = onProgress(WriteProgress(target, done, total, targetIndex, targetCount))
 }
+
+internal class WritePaused : IllegalStateException()

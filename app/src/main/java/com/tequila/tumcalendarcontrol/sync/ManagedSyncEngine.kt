@@ -34,7 +34,8 @@ data class ManagedSyncResult(
         val label = if (result.target == OutputTarget.LOCAL_CALENDAR) message(89) else message(90)
         concatenateMessages(message(91, (label), (result.changes.count { it.type == SyncChangeType.CREATE }), (result.changes.count { it.type == SyncChangeType.UPDATE }), (result.changes.count { it.type == SyncChangeType.KEEP }), (result.failedCount)),
             if (result.restoredMissingCount > 0) message(92, (result.restoredMissingCount)) else "",
-            if (result.skippedCount > 0) message(780, result.skippedCount) else "")
+            if (result.skippedCount > 0) message(780, result.skippedCount) else "",
+            if (result.unverifiedCount > 0) message(968, result.unverifiedCount) else "")
     })
     /** Ausgabe wurde angehalten (mindestens ein Termin nicht bearbeitet). */
     val stoppedEarly: Boolean get() = targetResults.any { it.skippedCount > 0 }
@@ -86,7 +87,7 @@ class ManagedSyncEngine(
         val results = bindings.mapIndexed { index, binding ->
             control.targetIndex = index
             // Angehalten vor diesem Ziel: nichts anfassen (auch keine Eigentumsprüfung), alles als nicht bearbeitet melden.
-            if (control.stopRequested) {
+            if (control.halted) {
                 return@mapIndexed TargetSyncResult(binding.calendar.target, currentMappings, emptyList(), skippedCount = desired.distinctBy { it.identity }.size)
             }
             val result = runCatching { executor.execute(binding.calendar, desired, currentMappings, binding.gateway, control, onCheckpoint) }

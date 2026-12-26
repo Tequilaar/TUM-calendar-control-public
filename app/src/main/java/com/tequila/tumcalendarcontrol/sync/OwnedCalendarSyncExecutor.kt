@@ -86,6 +86,7 @@ data class TargetSyncResult(
     /** Wegen Anhaltens nicht bearbeitete Termine; eine erneute Ausgabe setzt dort fort. */
     val skippedCount: Int = 0,
     val unverifiedCount: Int = 0,
+    val revisedChanges: List<SyncChange>? = null,
 )
 
 /** Bereinigungsbereich separat wählen; normale Ausgabe erzeugt ihn niemals. */
@@ -111,57 +112,90 @@ class OwnedCalendarSyncExecutor(private val planner: SyncDiffPlanner = SyncDiffP
         control: WriteControl = WriteControl(),
         onCheckpoint: (List<StoredEventMapping>) -> Unit = {},
     ): TargetSyncResult {
-        if (storedMappings.ambiguousFor(calendar) || !gateway.verifyOwnership(calendar)) return TargetSyncResult(calendar.target, storedMappings, emptyList(), message(98), failedCount = desired.size)
-        val targetMappings = storedMappings.filter { it.belongsTo(calendar) }
-        val otherMappings = storedMappings.filterNot { it.belongsTo(calendar) }
-        val next = targetMappings.associateBy { it.identity }.toMutableMap()
-        val completed = mutableListOf<SyncChange>()
-        val failures = mutableListOf<Throwable>()
-        var restored = 0
-        // Jede Bestätigung prüft echte App-Identität im Ziel; alte Zuordnung beweist kein Vorhandensein.
-        // Schnellweg: einmal den ganzen Zielbestand lesen (zu Beginn dieser Ausgabe) statt je Termin suchen und lesen.
-        val snapshot = runCatching { gateway.snapshotManagedEvents(calendar) }.getOrNull()
-        val unique = desired.distinctBy { it.identity }
-        var skipped = 0
-        for ((index, event) in unique.withIndex()) {
-            // Anhalten nur zwischen zwei Terminen: Begonnenes wird fertig und als Prüfpunkt gesichert; Rest gilt als nicht bearbeitet.
-            if (control.stopRequested) { skipped = unique.size - index; break }
-            try {
-                val found = snapshot?.let { it[event.identity.opaqueKey()].orEmpty() }
-                val ids = found?.map(ManagedEventSnapshot::eventId) ?: gateway.findEventIdsByIdentity(calendar, event.identity)
-                check(ids.size <= 1) { message(99) }
-                var type = SyncChangeType.UPDATE
-                val id = ids.singleOrNull()?.let { existingId ->
-                    try {
-                        // Erinnerung nur vergleichen, wenn sie verwaltet wird (sonst Verhalten wie zuvor).
-                        val actual = if (found != null) found.single().content?.let { planner.run { it.toEvent(event.identity).comparableTo(event).fingerprint() } }
-                        else if (event.reminderMinutes == null) gateway.readFingerprint(calendar, existingId, event.identity)
-                        else gateway.readEvent(calendar, existingId, event.identity)?.let { planner.run { it.comparableTo(event).fingerprint() } }
-                        if (actual == planner.run { event.fingerprint() }) type = SyncChangeType.KEEP
-                        else gateway.update(calendar, existingId, event)
-                        existingId
-                    } catch (_: ManagedEventMissingException) {
-                        type = SyncChangeType.CREATE
-                        gateway.create(calendar, event)
-                    }
-                } ?: run { type = SyncChangeType.CREATE; gateway.create(calendar, event) }
-                next[event.identity] = StoredEventMapping(calendar.target, event.identity, id, planner.run { event.fingerprint() }, calendar.calendarId, event)
-                completed += SyncChange(type, event.identity, id)
-                if (type == SyncChangeType.CREATE && targetMappings.any { it.identity == event.identity }) restored += 1
-                onCheckpoint(otherMappings + next.values)
-            } catch (error: Exception) {
-                failures += error
-            }
-            control.report(calendar.target, index + 1, unique.size)
+        val target = calendar.target
+        fun rejected(note: String?, failed: Int = 0, code: TargetFailureCode? = null) =
+            TargetSyncResult(target, storedMappings, emptyList(), note, code, failedCount = failed, skippedCount = desired.size - failed)
+        if (desired.isEmpty() || control.halted) return rejected(null)
+        if (desired.distinctBy { it.identity }.size != desired.size || desired.distinctBy { it.identity.opaqueKey() }.size != desired.size) {
+            return rejected(message(99), desired.size)
         }
-        return TargetSyncResult(
-            calendar.target, otherMappings + next.values, completed,
-            failures.firstOrNull()?.googleSafeSummary(message(100, (calendar.target.safeLabel()), (completed.size), (failures.size))),
-            failures.firstNotNullOfOrNull { it.targetFailureCode() },
-            restoredMissingCount = restored,
-            failedCount = failures.size,
-            skippedCount = skipped,
-        )
+        val actual = try {
+            if (storedMappings.ambiguousFor(calendar) || !gateway.verifyOwnership(calendar)) return rejected(message(98), desired.size)
+            WriteInspection.inspect(calendar, desired, gateway, control, planner)
+        } catch (_: WritePaused) {
+            return rejected(null)
+        } catch (error: Exception) {
+            return rejected(error.googleSafeSummary(message(96, target.safeLabel())), desired.size, error.targetFailureCode())
+        }
+        if (!WriteInspection.agrees(target, actual, control)) {
+            control.block()
+            return rejected(message(965)).copy(revisedChanges = actual)
+        }
+
+        val next = storedMappings.filter { it.belongsTo(calendar) }.associateBy { it.identity }.toMutableMap()
+        val others = storedMappings.filterNot { it.belongsTo(calendar) }
+        val completed = mutableListOf<SyncChange>()
+        var restored = 0
+        var failed = 0
+        var pending = 0
+        var processed = 0
+        var note: String? = null
+        var code: TargetFailureCode? = null
+        for ((index, event) in desired.withIndex()) {
+            if (control.halted) break
+            val change = actual[index]
+            val id: String
+            // Vorbereitung und externer Aufruf sind getrennt. Bei unklarem Ausgang nie blind erneut erstellen.
+            if (change.type != SyncChangeType.KEEP) {
+                try {
+                    control.beforeMutation(calendar, change)
+                } catch (_: Exception) {
+                    note = message(967)
+                    control.block()
+                    break
+                }
+            }
+            try {
+                control.guard()
+                id = when (change.type) {
+                    SyncChangeType.CREATE -> gateway.create(calendar, event).also { check(it.isNotBlank()) }
+                    SyncChangeType.UPDATE -> checkNotNull(change.targetEventId).also { gateway.update(calendar, it, event) }
+                    SyncChangeType.KEEP -> checkNotNull(change.targetEventId)
+                    SyncChangeType.REMOVE -> error(message(99))
+                }
+            } catch (error: Exception) {
+                code = error.targetFailureCode()
+                val definite = error is ManagedEventMissingException || error is SecurityException ||
+                    (error is GoogleCalendarRequestException && error.statusCode in setOf(400, 401, 403, 404, 410, 412))
+                if (definite) {
+                    failed++
+                    if (runCatching { control.settled(calendar, event.identity) }.isFailure) control.block()
+                    note = error.googleSafeSummary(message(96, target.safeLabel()))
+                } else {
+                    pending++
+                    control.block()
+                    note = message(967)
+                }
+                processed++
+                break
+            }
+            if (change.type == SyncChangeType.CREATE && event.identity in next) restored++
+            next[event.identity] = StoredEventMapping(target, event.identity, id, planner.run { event.fingerprint() }, calendar.calendarId, event)
+            completed += change.copy(targetEventId = id)
+            processed++
+            // Der externe Erfolg bleibt genau einmal gezählt, auch wenn der lokale Prüfpunkt scheitert.
+            try {
+                onCheckpoint(others + next.values)
+                control.settled(calendar, event.identity)
+            } catch (_: Exception) {
+                pending++
+                note = message(967)
+                control.block()
+            }
+            control.report(target, processed, desired.size)
+        }
+        return TargetSyncResult(target, if (completed.isEmpty()) storedMappings else others + next.values, completed, note, code,
+            restoredMissingCount = restored, failedCount = failed, skippedCount = desired.size - processed, unverifiedCount = pending)
     }
 
     /** Die normale Ausgabe kennt diesen gesondert bestätigten Löschpfad nicht. */

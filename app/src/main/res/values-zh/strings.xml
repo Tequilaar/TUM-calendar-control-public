@@ -966,4 +966,6 @@
     <string name="msg_0964" formatted="false">"保留原始资料，只在本机恢复可读取的部分，不改动日历。"</string>
     <string name="msg_0965" formatted="false">"目标发生变化，请重新核对差异后确认。"</string>
     <string name="msg_0966" formatted="false">" · 失败 {0} · 待核实 {1}"</string>
+    <string name="msg_0967" formatted="false">"写入已暂停，请先核对最后一次操作和保存结果。"</string>
+    <string name="msg_0968" formatted="false">" · 待核实 {0}"</string>
 </resources>
