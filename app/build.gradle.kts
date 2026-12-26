@@ -1,7 +1,7 @@
 /*
  * Aufgabe: Android-App-Modul, Compose und Testabhängigkeiten konfigurieren.
  * Ein-/Ausgabe: Öffentliche Plugin-/Bibliothekskoordinaten -> Debug-APK und JVM-Testaufgaben.
- * Nebenwirkungen: Beim ersten Build öffentliche Abhängigkeiten herunterladen.
+ * Nebenwirkungen: öffentliche Abhängigkeiten laden, lokale Artefakte und temporäre Vergleichsdateien erzeugen.
  * Nicht zuständig: Netzwerkzugriffe, Kontoautorisierung, iCal-Parsing oder echte Kalenderausgaben.
  */
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -107,10 +107,23 @@ val lintCompatibilityReport = tasks.register("lintCompatibilityReport") {
     dependsOn("ktlintCheck", "detekt")
 }
 
-// Beide Plugins hängen standardmäßig an check; die ursprünglichen direkten lint-/test-Abhängigkeiten wiederherstellen.
-// Neue Analysen nur über den manuellen Einstieg ausführen; Android-Prüfumfang unverändert.
+// Zur Prüfung nie im Quellbaum generieren. Python 3 verwendet nur die Standardbibliothek.
+val verifyGeneratedSources = tasks.register<Exec>("verifyGeneratedSources") {
+    group = "verification"
+    workingDir(rootDir)
+    commandLine("python3", "-B", "scripts/verify_generated.py")
+}
+
+val verifyScreenshotCoverage = tasks.register<Exec>("verifyScreenshotCoverage") {
+    group = "verification"
+    dependsOn("verifyRoborazziDebug")
+    workingDir(rootDir)
+    commandLine("python3", "-B", "scripts/verify_generated.py", "--screenshots")
+}
+
+// Ktlint und Detekt bleiben separat. Die aufgezählten Prüfungen sind verbindlich.
 tasks.named("check") {
-    setDependsOn(listOf(tasks.named("lint"), tasks.named("test")))
+    setDependsOn(listOf(tasks.named("lint"), tasks.named("test"), verifyGeneratedSources, verifyScreenshotCoverage))
 }
 
 dependencies {
