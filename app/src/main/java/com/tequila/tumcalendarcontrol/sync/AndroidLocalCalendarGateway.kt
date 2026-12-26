@@ -31,7 +31,7 @@ object AppOwnedCalendarContract {
 
 sealed interface CalendarTargetResolution {
     data class Success(val calendar: OwnedCalendarRef) : CalendarTargetResolution
-    data class Failure(val summary: String, val failureCode: TargetFailureCode? = null) : CalendarTargetResolution
+    data class Failure(val summary: String, val failureCode: TargetFailureCode? = null, val creationDenied: Boolean = false) : CalendarTargetResolution
 }
 
 /** Alle lokalen Kandidaten im App-Konto prüfen. Keine Auswahl nach dem ersten Treffer. */
@@ -60,7 +60,7 @@ private fun ContentResolver.localCandidates(): List<Pair<String, Boolean>> {
 class AndroidLocalCalendarTarget(private val provider: ContentResolver, private val beforeRequest: () -> Unit = {}) {
     private val resolver: ContentResolver get() = provider.also { beforeRequest() }
 
-    fun ensure(existingCalendarId: String, allowFirstCreation: Boolean = false): CalendarTargetResolution = runCatching {
+    fun ensure(existingCalendarId: String, allowFirstCreation: Boolean = false, beforeCreate: () -> Unit = {}): CalendarTargetResolution = runCatching {
         if (existingCalendarId.isNotEmpty()) return resolveExisting(existingCalendarId)
         if (!allowFirstCreation || resolver.localCandidates().isNotEmpty()) return CalendarTargetResolution.Failure(message(37))
         val values = ContentValues().apply {
@@ -74,8 +74,12 @@ class AndroidLocalCalendarTarget(private val provider: ContentResolver, private 
             put(CalendarContract.Calendars.IS_PRIMARY, 0)
             put(CalendarContract.Calendars.SYNC_EVENTS, 1)
         }
-        val uri = resolver.insert(asSyncAdapter(CalendarContract.Calendars.CONTENT_URI), values)
-            ?: error(message(35))
+        beforeCreate()
+        val uri = try {
+            resolver.insert(asSyncAdapter(CalendarContract.Calendars.CONTENT_URI), values) ?: error(message(35))
+        } catch (_: SecurityException) {
+            return CalendarTargetResolution.Failure(message(36), creationDenied = true)
+        }
         resolveExisting(ContentUris.parseId(uri).toString())
     }.getOrElse { CalendarTargetResolution.Failure(message(36)) }
 

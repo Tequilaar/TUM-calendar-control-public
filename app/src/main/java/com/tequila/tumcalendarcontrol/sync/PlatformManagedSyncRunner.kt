@@ -21,114 +21,217 @@ data class PlatformManagedSyncOutcome(
     }
 }
 
-class PlatformManagedSyncRunner(private val context: Context, private val engine: ManagedSyncEngine = ManagedSyncEngine()) {
-    /** Lesender Abgleich von der Bereinigungsseite; kein ensure/Erstellen und keine Löschung vorhandener Zuordnungen. */
-    fun readCleanupCatalog(mappings: List<StoredEventMapping>, targets: Set<OutputTarget>, configuration: PrivateSyncConfiguration, googleAccessToken: String?): CleanupCatalogReadResult {
-        RuleLedgerPreferences(context).load()
-        requireCurrentConfiguration(configuration)
-        val bindings = buildList {
-            if (OutputTarget.LOCAL_CALENDAR in targets) {
-                val resolution = AndroidLocalCalendarTarget(context.contentResolver).resolveExisting(configuration.localCalendarId)
-                if (resolution is CalendarTargetResolution.Success) add(TargetBinding(resolution.calendar, AndroidLocalCalendarGateway(context.contentResolver)))
-            }
-            if (OutputTarget.GOOGLE_CALENDAR in targets && !googleAccessToken.isNullOrBlank()) {
-                val api = GoogleCalendarRestApi(googleAccessToken)
-                val resolution = GoogleCalendarTarget(api).resolveExisting(configuration.googleCalendarId)
-                if (resolution is CalendarTargetResolution.Success) add(TargetBinding(resolution.calendar, GoogleCalendarGateway(api)))
-            }
-        }
-        val result = ManagedCleanupCatalog.read(mappings, bindings)
-        val unavailable = mappings.count { it.target in targets && bindings.none { binding -> binding.calendar.target == it.target } }
-        return result.copy(failedCount = result.failedCount + unavailable)
-    }
-    /** Ausdrücklich ausgelöste lesende Diagnose prüft nur gespeicherten App-Kalender; kein Erstellen oder Schreiben. */
+/** Plattformaufrufe laufen je Vorgang nacheinander. Keine vorsorgliche Vorbereitung weiterer Ziele. */
+class PlatformManagedSyncRunner internal constructor(private val platform: SyncPlatform) {
+    constructor(context: Context) : this(AndroidSyncPlatform(context))
+    private val executor = OwnedCalendarSyncExecutor()
+
+    /** Ausdrücklich ausgelöste lesende Diagnose. */
     fun checkGoogleConnection(configuration: PrivateSyncConfiguration, googleAccessToken: String?): GoogleConnectionCheckResult {
         if (googleAccessToken.isNullOrBlank()) return GoogleConnectionCheckResult.Failed(message(108))
         return GoogleConnectionChecker(GoogleCalendarRestApi(googleAccessToken)).check(configuration.googleCalendarId)
     }
 
-    fun execute(
-        desired: List<DesiredCalendarEvent>,
-        mappings: List<StoredEventMapping>,
-        targets: Set<OutputTarget>,
-        configuration: PrivateSyncConfiguration,
-        googleAccessToken: String?,
-        control: WriteControl = WriteControl(),
-    ): PlatformManagedSyncOutcome = run(desired, mappings, targets, configuration, googleAccessToken, rollback = false, control = control)
-
-    fun rollback(
-        mappings: List<StoredEventMapping>,
-        targets: Set<OutputTarget>,
-        configuration: PrivateSyncConfiguration,
-        googleAccessToken: String?,
-        scope: ManagedEventCleanupScope = ManagedEventCleanupScope.AllManagedEvents,
-    ): PlatformManagedSyncOutcome = run(emptyList(), mappings, targets, configuration, googleAccessToken, rollback = true, cleanupScope = scope)
-
-    private fun requireCurrentConfiguration(expected: PrivateSyncConfiguration): PrivateSyncConfigurationStore {
-        val stored = PrivateSyncConfigurationStore(context)
-        if (stored.load() != expected) throw StorageBlocked(StorageStatus.UNAVAILABLE)
-        return stored
+    private fun existing(
+        target: OutputTarget, config: PrivateSyncConfiguration, token: String?, mappings: List<StoredEventMapping>,
+    ): TargetBinding? {
+        val id = config.calendarIdFor(target)
+        if (id.isBlank() || mappings.needsRecovery(target, id)) return null
+        val prepared = platform.prepare(target, config, token, WriteControl(), null)
+        val ref = (prepared.resolution as? CalendarTargetResolution.Success)?.calendar ?: return null
+        if (ref.target != target || ref.calendarId != id || mappings.ambiguousFor(ref)) return null
+        return TargetBinding(ref, checkNotNull(prepared.gateway))
     }
 
-    private fun run(
-        desired: List<DesiredCalendarEvent>,
-        mappings: List<StoredEventMapping>,
-        targets: Set<OutputTarget>,
-        configuration: PrivateSyncConfiguration,
+    /** Alte Inhalte gezielt nachlesen, ohne einen Kalender anzulegen. */
+    fun readCleanupCatalog(
+        mappings: List<StoredEventMapping>, targets: Set<OutputTarget>, configuration: PrivateSyncConfiguration,
         googleAccessToken: String?,
-        rollback: Boolean,
-        cleanupScope: ManagedEventCleanupScope = ManagedEventCleanupScope.AllManagedEvents,
-        control: WriteControl = WriteControl(),
-    ): PlatformManagedSyncOutcome {
-        // Vor jeder Zielvorbereitung prüfen, nicht erst beim ersten Checkpoint.
-        RuleLedgerPreferences(context).load()
-        val configurationStore = requireCurrentConfiguration(configuration)
-        var nextConfiguration = configuration
-        val bindings = mutableListOf<TargetBinding>()
-        val failures = mutableListOf<TargetSyncResult>()
-        if (OutputTarget.LOCAL_CALENDAR in targets) {
-            when (val resolution = if (rollback) AndroidLocalCalendarTarget(context.contentResolver).resolveExisting(configuration.localCalendarId)
-            else AndroidLocalCalendarTarget(context.contentResolver).ensure(configuration.localCalendarId)) {
-                is CalendarTargetResolution.Success -> {
-                    nextConfiguration = nextConfiguration.copy(localCalendarId = resolution.calendar.calendarId)
-                    bindings += TargetBinding(resolution.calendar, AndroidLocalCalendarGateway(context.contentResolver))
+    ): CleanupCatalogReadResult {
+        platform.checkStorage(configuration, mappings)
+        val bindings = targets.mapNotNull { existing(it, configuration, googleAccessToken, mappings) }
+        val result = ManagedCleanupCatalog.read(mappings, bindings)
+        val unavailable = mappings.count { it.target in targets && bindings.none { binding -> binding.calendar.target == it.target } }
+        return result.copy(failedCount = result.failedCount + unavailable)
+    }
+
+    /** Nur lesende Inventur vor der endgültigen Bestätigung. Kein Teilinventar freigeben. */
+    fun inspectCleanup(
+        mappings: List<StoredEventMapping>, targets: Set<OutputTarget>, configuration: PrivateSyncConfiguration,
+        googleAccessToken: String?, scope: ManagedEventCleanupScope,
+    ): Map<OutputTarget, CleanupInventory> {
+        platform.checkStorage(configuration, mappings)
+        check(platform.journal.read() == null)
+        return targets.associateWith { target ->
+            val binding = checkNotNull(existing(target, configuration, googleAccessToken, mappings))
+            VerifiedCleanup.inspect(binding.calendar, mappings, binding.gateway, scope)
+        }
+    }
+
+    /** Das bestätigte Inventar wird unmittelbar vor der Bereinigung je Ziel erneut verglichen. */
+    fun rollback(
+        mappings: List<StoredEventMapping>, targets: Set<OutputTarget>, configuration: PrivateSyncConfiguration,
+        googleAccessToken: String?, scope: ManagedEventCleanupScope = ManagedEventCleanupScope.AllManagedEvents,
+        confirmed: Map<OutputTarget, CleanupInventory> = emptyMap(),
+    ): PlatformManagedSyncOutcome = synchronized(operationLock) {
+        platform.checkStorage(configuration, mappings)
+        check(platform.journal.read() == null && targets.isNotEmpty() && confirmed.keys == targets && confirmed.values.any { it.count > 0 })
+        var saved = mappings
+        var blocked = false
+        val results = targets.map { target ->
+            fun rejected() = TargetSyncResult(target, saved, emptyList(), message(965))
+            if (blocked) return@map rejected()
+            val binding = existing(target, configuration, googleAccessToken, saved) ?: return@map rejected()
+            val result = executor.rollback(binding.calendar, saved, binding.gateway, scope, confirmed.getValue(target))
+            if (result.mappings != saved) {
+                try {
+                    platform.checkpoint(saved, result.mappings)
+                    saved = result.mappings
+                } catch (_: Exception) {
+                    blocked = true
+                    return@map result.copy(mappings = saved, failureSummary = message(967))
                 }
-                is CalendarTargetResolution.Failure -> failures += TargetSyncResult(
-                    OutputTarget.LOCAL_CALENDAR,
-                    mappings,
-                    emptyList(),
-                    resolution.summary,
-                    resolution.failureCode,
-                )
+            }
+            result
+        }
+        PlatformManagedSyncOutcome(ManagedSyncResult(saved, results), configuration)
+    }
+
+    /** Prüfung der bestätigten Kandidaten erfolgt vor jedem potentiell erzeugenden Aufruf. */
+    fun execute(
+        desired: List<DesiredCalendarEvent>, mappings: List<StoredEventMapping>, targets: Set<OutputTarget>,
+        configuration: PrivateSyncConfiguration, googleAccessToken: String?, control: WriteControl = WriteControl(),
+        preview: ManagedSyncPreview? = null,
+    ): PlatformManagedSyncOutcome = synchronized(operationLock) {
+        platform.checkStorage(configuration, mappings)
+        if (desired.isEmpty() || targets.isEmpty()) {
+            return@synchronized PlatformManagedSyncOutcome(ManagedSyncResult(mappings, emptyList()), configuration)
+        }
+        val identities = desired.map { it.identity }.toSet()
+        check(preview != null && preview.candidates == desired && identities.size == desired.size &&
+            identities.distinctBy { it.opaqueKey() }.size == desired.size)
+        check(targets.all { target ->
+            val id = configuration.calendarIdFor(target)
+            val changes = preview.targetChanges[target].orEmpty()
+            preview.calendarIds[target] == id && target !in preview.recoveryTargets && !mappings.needsRecovery(target, id) &&
+                (target in preview.createTargets) == id.isEmpty() && changes.size == desired.size &&
+                changes.map { it.identity }.toSet() == identities && changes.none { it.type == SyncChangeType.REMOVE } &&
+                (id.isNotEmpty() || changes.all { it.type == SyncChangeType.CREATE })
+        })
+
+        val run = WriteSession(configuration, mappings, control, googleAccessToken)
+        control.approved = preview.targetChanges
+        control.targetCount = targets.size
+        // Einen unterbrochenen Vorgang vor jeder neuen Mutation desselben Bestands auswerten.
+        val ordered = OutputTarget.entries.filter { it in targets }.sortedBy { it != run.pending?.target }
+        val results = ordered.mapIndexed { index, target ->
+            control.targetIndex = index
+            run.write(target, desired)
+        }
+        PlatformManagedSyncOutcome(ManagedSyncResult(run.saved, results), run.config)
+    }
+
+    /** Ausschließlich bestätigte Prüfpunkte fließen in den nachfolgenden Zielstand und die Oberfläche ein. */
+    private inner class WriteSession(
+        var config: PrivateSyncConfiguration, var saved: List<StoredEventMapping>,
+        val control: WriteControl, val token: String?,
+    ) {
+        var pending = platform.journal.read()
+            private set
+
+        private fun record(value: PendingWrite?) {
+            try {
+                platform.journal.replace(pending, value)
+                pending = value
+            } catch (error: Exception) {
+                control.block()
+                throw error
             }
         }
-        if (OutputTarget.GOOGLE_CALENDAR in targets) {
-            if (googleAccessToken.isNullOrBlank()) {
-                failures += TargetSyncResult(OutputTarget.GOOGLE_CALENDAR, mappings, emptyList(), message(109))
-            } else {
-                val api = GoogleCalendarRestApi(googleAccessToken)
-                when (val resolution = if (rollback) GoogleCalendarTarget(api).resolveExisting(configuration.googleCalendarId)
-                else GoogleCalendarTarget(api).ensure(configuration.googleCalendarId, configuration.googleCalendarName)) {
-                    is CalendarTargetResolution.Success -> {
-                        nextConfiguration = nextConfiguration.copy(googleCalendarId = resolution.calendar.calendarId)
-                        bindings += TargetBinding(resolution.calendar, GoogleCalendarGateway(api))
-                    }
-                    is CalendarTargetResolution.Failure -> failures += TargetSyncResult(
-                        OutputTarget.GOOGLE_CALENDAR,
-                        mappings,
-                        emptyList(),
-                        resolution.summary,
-                        resolution.failureCode,
-                    )
-                }
+
+        init {
+            control.beforeMutation = { ref, change ->
+                control.guard()
+                val next = PendingWrite.event(ref, change.identity)
+                if (pending == null) record(next)
+                else check(pending == next && change.type == SyncChangeType.UPDATE)
+            }
+            control.settled = { ref, identity ->
+                if (pending == PendingWrite.event(ref, identity)) record(null)
             }
         }
-        // Geprüftes Ziel vor Terminen speichern, damit es nach Prozessende wieder auffindbar ist.
-        if (nextConfiguration != configuration) configurationStore.save(nextConfiguration, expected = configuration)
-        val completed = if (rollback) engine.rollback(mappings, bindings, cleanupScope) else engine.execute(desired, mappings, bindings, control, RuleLedgerPreferences(context)::checkpointMappings)
-        return PlatformManagedSyncOutcome(
-            result = completed.copy(targetResults = completed.targetResults + failures),
-            configuration = nextConfiguration,
-        )
+
+        fun write(target: OutputTarget, desired: List<DesiredCalendarEvent>): TargetSyncResult {
+            fun skipped(note: String? = null, code: TargetFailureCode? = null) =
+                TargetSyncResult(target, saved, emptyList(), note, code, skippedCount = desired.size)
+            fun uncertain(code: TargetFailureCode? = null): TargetSyncResult {
+                control.block()
+                return skipped(message(967), code).copy(unverifiedCount = 1)
+            }
+            if (control.halted) return skipped()
+            val interrupted = pending
+            val id = config.calendarIdFor(target)
+            if (interrupted != null && (interrupted.target != target || id.isBlank())) return uncertain()
+            val creating = id.isEmpty()
+            control.report(target, 0, desired.size)
+            val prepared = try {
+                control.guard()
+                platform.prepare(target, config, token, control, if (!creating) null else ({
+                    control.guard()
+                    record(PendingWrite(target))
+                    control.guard()
+                }))
+            } catch (error: Exception) {
+                if (pending != null || control.blocked) return uncertain(error.targetFailureCode())
+                return if (control.stopRequested) skipped() else skipped(message(96, target.safeLabel()), error.targetFailureCode())
+            }
+            val resolution = prepared.resolution
+            if (resolution is CalendarTargetResolution.Failure) {
+                if (creating && resolution.creationDenied && pending == PendingWrite(target)) {
+                    try { record(null) } catch (_: Exception) { return uncertain(resolution.failureCode) }
+                }
+                if (pending != null || control.blocked) return uncertain(resolution.failureCode)
+                return if (control.stopRequested) skipped() else skipped(resolution.summary, resolution.failureCode)
+            }
+            val ref = (resolution as CalendarTargetResolution.Success).calendar
+            if (ref.target != target || ref.calendarId.isBlank() || (!creating && ref.calendarId != id) ||
+                ref.ownershipMarker != AppOwnedCalendarContract.OWNERSHIP_MARKER || prepared.gateway == null) {
+                return if (pending != null) uncertain() else skipped(message(98))
+            }
+            if (creating) {
+                if (control.halted || pending != PendingWrite(target)) return uncertain()
+                val next = when (target) {
+                    OutputTarget.LOCAL_CALENDAR -> config.copy(localCalendarId = ref.calendarId)
+                    OutputTarget.GOOGLE_CALENDAR -> config.copy(googleCalendarId = ref.calendarId)
+                }
+                try {
+                    control.guard()
+                    platform.save(config, next)
+                    config = next
+                    record(null)
+                } catch (_: Exception) {
+                    return uncertain()
+                }
+            } else if (interrupted != null && interrupted.event == null) {
+                // Prozessende zwischen bestätigter ID-Speicherung und Journalabschluss.
+                if (control.halted) return skipped()
+                try { record(null) } catch (_: Exception) { return uncertain() }
+            }
+            val ordered = if (pending == null) desired else {
+                val first = desired.singleOrNull { PendingWrite.event(ref, it.identity) == pending } ?: return uncertain()
+                listOf(first) + desired.filterNot { it == first }
+            }
+            if (control.halted) return skipped()
+            val result = executor.execute(ref, ordered, saved, prepared.gateway, control) { next ->
+                platform.checkpoint(saved, next)
+                saved = next
+            }
+            if (pending != null) control.block()
+            return result.copy(mappings = saved)
+        }
+    }
+
+    private companion object {
+        val operationLock = Any()
     }
 }

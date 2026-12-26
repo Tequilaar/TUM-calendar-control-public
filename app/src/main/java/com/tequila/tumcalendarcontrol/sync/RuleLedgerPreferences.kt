@@ -108,6 +108,14 @@ class RuleLedgerPreferences(context: Context) {
         saveUnlocked(latest.copy(mappings = result.mappings, lastSummary = result.lastSummary))
     }
 
+    /** Konflikte zwischen Vorgangsstart und dem nächsten Prüfpunkt dürfen keine fremden Zuordnungen überschreiben. */
+    internal fun checkpointIfCurrent(expected: List<StoredEventMapping>, next: List<StoredEventMapping>) = synchronized(LOCK) {
+        val current = load()
+        fun encoded(items: List<StoredEventMapping>) = RuleLedgerCodec.encode(RuleLedger(mappings = items))
+        if (encoded(current.mappings) != encoded(expected) ||
+            (next !== expected && !saveUnlocked(current.copy(mappings = next)))) throw StorageBlocked(StorageStatus.UNAVAILABLE)
+    }
+
     /** Nach erfolgreichem externem Schritt keine Regeln aus älteren Arbeitsspeicherkopien speichern. */
     fun checkpointMappings(mappings: List<StoredEventMapping>) {
         synchronized(LOCK) {

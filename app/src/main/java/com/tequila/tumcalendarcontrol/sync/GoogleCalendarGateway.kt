@@ -70,14 +70,19 @@ interface GoogleCalendarApi {
 
 /** Vorhandene Bindungen nie ersetzen. Erstmaliges Anlegen erfordert einen separat bestätigten Auftrag. */
 class GoogleCalendarTarget(private val api: GoogleCalendarApi) {
-    fun ensure(existingCalendarId: String, calendarName: String, allowFirstCreation: Boolean = false): CalendarTargetResolution {
+    fun ensure(existingCalendarId: String, calendarName: String, allowFirstCreation: Boolean = false, beforeCreate: () -> Unit = {}): CalendarTargetResolution {
         if (existingCalendarId.isNotEmpty()) return resolveExisting(existingCalendarId)
         if (!allowFirstCreation || calendarName.isBlank()) return CalendarTargetResolution.Failure(message(60))
         return runCatching {
+            beforeCreate()
             val created = api.createCalendar(calendarName, GOOGLE_OWNERSHIP_DESCRIPTION)
             require(created.id.isNotBlank() && created.description == GOOGLE_OWNERSHIP_DESCRIPTION)
             resolveExisting(created.id)
-        }.getOrElse { CalendarTargetResolution.Failure(it.googleSafeSummary(message(59)), it.targetFailureCode()) }
+        }.getOrElse {
+            val rejected = it is GoogleCalendarRequestException && it.stage == GoogleCalendarRequestStage.CREATE_OWNED_CALENDAR &&
+                it.statusCode in setOf(400, 401, 403, 404)
+            CalendarTargetResolution.Failure(it.googleSafeSummary(message(59)), it.targetFailureCode(), creationDenied = rejected)
+        }
     }
 
     fun resolveExisting(existingCalendarId: String): CalendarTargetResolution = runCatching {

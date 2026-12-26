@@ -15,6 +15,9 @@ data class ManagedSyncPreview(
     val targetChanges: Map<OutputTarget, List<SyncChange>>,
     val recoveryTargets: Set<OutputTarget> = emptySet(),
     val createTargets: Set<OutputTarget> = emptySet(),
+    val observedTargets: Set<OutputTarget> = emptySet(),
+    internal val candidates: List<DesiredCalendarEvent> = emptyList(),
+    internal val calendarIds: Map<OutputTarget, String> = emptyMap(),
 )
 
 data class TargetBinding(val calendar: OwnedCalendarRef, val gateway: OwnedCalendarGateway)
@@ -64,6 +67,8 @@ class ManagedSyncEngine(
     fun preview(desired: List<DesiredCalendarEvent>, mappings: List<StoredEventMapping>, targets: Set<OutputTarget>, configuration: PrivateSyncConfiguration = PrivateSyncConfiguration()): ManagedSyncPreview =
         ManagedSyncPreview(
             desiredEventCount = desired.size,
+            candidates = desired.toList(),
+            calendarIds = targets.associateWith(configuration::calendarIdFor),
             recoveryTargets = targets.filterTo(mutableSetOf()) { mappings.needsRecovery(it, configuration.calendarIdFor(it)) },
             createTargets = targets.filterTo(mutableSetOf()) { target ->
                 configuration.calendarIdFor(target).isEmpty() && mappings.none { it.target == target }
