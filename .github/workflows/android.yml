@@ -1,0 +1,42 @@
+# Aufgabe: Android-Entwicklung und Pull Requests mit synthetischen Daten prüfen.
+# Ein-/Ausgabe: sauberer Checkout -> Prüfergebnis für Tests, Lint, Generatoren, Bilder und Staging.
+# Nebenwirkungen: öffentliche Abhängigkeiten und lokale Builddateien auf dem temporären Runner.
+# Nicht zuständig: private Schlüssel, Geräte, Veröffentlichungen oder Änderungen am Repository.
+name: Android
+
+on:
+  push:
+    branches: ['next-*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # Wie bei der Aufnahme der Roborazzi-Baselines auf macOS mit ARM64 prüfen.
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      TZ: Europe/Berlin
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Android SDK
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" || ! -d "$ANDROID_HOME/build-tools/36.0.0" ]]; then
+            sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+          fi
+      - name: Synthetische Git-Historien
+        run: python3 -B scripts/test_pre_push.py
+      - name: Tests mit Formatkompatibilität, Lint, Generatoren, Roborazzi und Staging
+        run: ./gradlew :app:check :app:assembleStaging --no-daemon --no-build-cache --max-workers=2 --console=plain
+      - name: Keine Änderungen an Quellen oder Baselines
+        run: git diff --exit-code --quiet -- app/src
