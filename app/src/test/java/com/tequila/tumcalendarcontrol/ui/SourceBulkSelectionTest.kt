@@ -49,11 +49,14 @@ class SourceBulkSelectionTest {
         val groups = SourceBulkSelection.unfilteredGroups(state.currentSourceOccurrences, state.selectedSourceOccurrences)
         val courseA = SourceBulkSelection.currentGroup(groups, SourceBulkSelection.keyOf(items.first()))!!
 
-        state.includeSourceOccurrences(SourceBulkSelection.courseAdditions(courseA))
+        // Derselbe Anzeigename ist keine Freigabe für beide UIDs.
+        assertEquals(emptySet<Any>(), SourceBulkSelection.courseAdditions(courseA))
+        assertEquals(ids("a3"), SourceBulkSelection.courseAdditions(courseA, "a-ue"))
+        state.includeSourceOccurrences(SourceBulkSelection.courseAdditions(courseA, "a-vo"))
         val once = state.selectedSourceOccurrences
-        state.includeSourceOccurrences(SourceBulkSelection.courseAdditions(courseA))
+        state.includeSourceOccurrences(SourceBulkSelection.courseAdditions(courseA, "a-vo"))
 
-        assertEquals(ids("a1", "a2", "a3", "b1"), once)
+        assertEquals(ids("a1", "a2", "b1"), once)
         assertEquals(once, state.selectedSourceOccurrences)
     }
 
@@ -62,7 +65,7 @@ class SourceBulkSelectionTest {
 
         assertEquals(listOf(3, 1), groups.map { it.totalOccurrenceCount })
         assertEquals("Synthetik A", SourceBulkSelection.currentGroup(groups, null)!!.displayTitle)
-        assertEquals("Synthetik A", SourceBulkSelection.currentGroup(groups, "unbekannt")!!.displayTitle)
+        assertEquals(null, SourceBulkSelection.currentGroup(groups, "unbekannt"))
         assertEquals("Synthetik B", SourceBulkSelection.currentGroup(groups, SourceBulkSelection.keyOf(items[3]))!!.displayTitle)
     }
 }

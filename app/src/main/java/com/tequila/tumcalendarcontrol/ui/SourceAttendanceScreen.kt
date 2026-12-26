@@ -53,7 +53,7 @@ fun SourceAttendanceScreen(state: CalendarControlState) {
         DesignSection(tr(message(714)), TextInset)
         val chosen = state.currentSourceOccurrences.filter { it.identity in selection }
         DesignMetrics(
-            tr(message(146)) to chosen.map(SourceBulkSelection::keyOf).distinct().size.toString(),
+            tr(message(146)) to chosen.map { it.sourceUid }.distinct().size.toString(),
             tr(message(712)) to selection.size.toString(),
             modifier = TextInset,
         )
@@ -91,6 +91,7 @@ fun SourceAttendanceScreen(state: CalendarControlState) {
         }
         state.feedback?.let { DesignText(tr(it), 12, TextInset, muted = true) }
         DesignText(tr(message(590, state.sourceAttendanceAffectedCount?.toString() ?: message(591))), 12, TextInset.testTag("source-attendance-count"), muted = true)
+        DesignText(tr(message(1006, state.selectedSourceOccurrences.size)), 12, TextInset.testTag("rule-output-count"), muted = true)
         DesignPillButton(tr(message(197)), Modifier.testTag("source-attendance-cancel"), primary = false, onClick = state::handleBack)
     }
 }

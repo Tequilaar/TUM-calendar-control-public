@@ -68,7 +68,7 @@ internal class SourceDateBrowserModel(
 /** Startmonat: erster sichtbarer Termin, sonst der aktuelle Monat. Abgesagte und Termine außerhalb des Zeitraums fehlen. */
 @Composable
 internal fun rememberSourceDateBrowser(state: CalendarControlState, outputWindow: SourceOutputDateWindow): SourceDateBrowserModel {
-    val visible = state.currentSourceOccurrences.filter { !it.isCancelled && outputWindow.includes(it.startsAt, it.endsAt, BrowserZone) }
+    val visible = state.currentSourceOccurrences.filter { it.isEligible && outputWindow.includes(it.startsAt, it.endsAt, BrowserZone) }
     val initialMonth = visible.minByOrNull(SourceCalendarOccurrence::startsAt)?.startsAt?.atZone(BrowserZone)?.let(YearMonth::from) ?: YearMonth.now(BrowserZone)
     val monthText = rememberSaveable { mutableStateOf(initialMonth.toString()) }
     val dateText = rememberSaveable { mutableStateOf("") }
@@ -85,7 +85,7 @@ fun SourceCourseDateBrowser(state: CalendarControlState, outputWindow: SourceOut
 }
 
 /** Monatsnavigation, Raster und Termine des gewählten Tages als Listeneinträge. */
-internal fun LazyListScope.sourceDateItems(state: CalendarControlState, model: SourceDateBrowserModel, onCurrent: (String) -> Unit = {}) {
+internal fun LazyListScope.sourceDateItems(state: CalendarControlState, model: SourceDateBrowserModel, onCurrent: (String, String?) -> Unit = { _, _ -> }) {
     item(key = "date-hint") { DesignText(tr(message(597)), 12, Modifier.padding(horizontal = 4.dp), muted = true) }
     item(key = "date-month") { MonthNavigation(model.month, onPrevious = { model.shiftMonth(-1) }, onNext = { model.shiftMonth(1) }) }
     item(key = "date-grid") { SourceMonthGrid(model.month, model.byDate, model.chosenDate, model::choose) }
@@ -102,7 +102,7 @@ internal fun LazyListScope.sourceDateItems(state: CalendarControlState, model: S
             SourceOccurrenceChoiceRow(
                 occurrence = occurrence,
                 selected = occurrence.identity in state.selectedSourceOccurrences,
-                onToggle = { onCurrent(SourceBulkSelection.keyOf(occurrence)); state.toggleSourceOccurrenceSelection(occurrence.identity) },
+                onToggle = { onCurrent(SourceBulkSelection.keyOf(occurrence), occurrence.sourceUid); state.toggleSourceOccurrenceSelection(occurrence.identity) },
                 changes = state.sourceChanges.kindsOf(occurrence.identity),
             )
         }

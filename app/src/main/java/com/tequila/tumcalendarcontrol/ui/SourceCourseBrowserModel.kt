@@ -56,7 +56,7 @@ object SourceCourseBrowserModel {
             return queryMatches && filterMatches
         }
         return occurrences.asSequence()
-            .filterNot(SourceCalendarOccurrence::isCancelled)
+            .filter(SourceCalendarOccurrence::isEligible)
             .filter(::matches)
             .groupBy { normalizedDisplayKey(it.title) }
             .map { (_, members) ->

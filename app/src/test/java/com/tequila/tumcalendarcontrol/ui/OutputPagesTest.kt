@@ -91,6 +91,8 @@ class OutputPagesTest {
         render(state)
         assertEquals(AppScreen.MANAGED_SYNC_PREVIEW, state.screen)
         composeRule.onNodeWithTag("write-count").assertIsDisplayed()
+        composeRule.onNodeWithTag("write-breakdown").assertTextContains("2 门来源课程 · 4 个课次 · 0 个手动事项", substring = true)
+        composeRule.onNodeWithTag("write-target-records").assertTextContains("8 条记录", substring = true)
         composeRule.onNodeWithTag("write-confirm").assertTextContains("确认建历并写入", substring = true)
         capture("write_redesign_412x892")
         scrollToEnd("write-content")

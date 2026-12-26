@@ -97,6 +97,8 @@ internal class SourceReadWorkflowState(
     var pendingFavoriteAction by mutableStateOf(SourceFavoriteAction.KEEP)
     var readToken by mutableStateOf(0L)
         private set
+    var selectionNotice by mutableStateOf<String?>(null)
+        private set
     var lastSelectionRemovedCount by mutableStateOf(0)
         private set
 
@@ -163,7 +165,7 @@ internal class SourceReadWorkflowState(
             is IcalReadOnlyImportResult.Success -> {
                 snapshots = snapshots.storeFresh(SavedSourceSnapshot.from(result.preview, clock.instant()))
                 freshReadCompletedInThisRun = true
-                bindActiveSnapshot(clearSelection = true)
+                bindActiveSnapshot()
                 browserQuery = ""
                 browserFilter = SourceCourseFilter.ALL
                 previewError = null
@@ -180,53 +182,60 @@ internal class SourceReadWorkflowState(
     fun selectSnapshot(slot: SourceSnapshotSlot): Boolean {
         if (slot == SourceSnapshotSlot.PREVIOUS && snapshots.previous == null) return false
         snapshots = snapshots.select(slot)
-        bindActiveSnapshot(clearSelection = true)
+        bindActiveSnapshot()
         previewError = null
         return true
     }
 
-    private fun bindActiveSnapshot(clearSelection: Boolean) {
+    /** Nur die tatsächlich aktive Version entscheidet. Eine neue Zeitspanne ist noch keine Lesung. */
+    private fun bindActiveSnapshot() {
         editorSelection = emptySet()
-        val previousSelection = selectedOccurrences
         preview = snapshots.active?.toPreview()
         courses = preview?.courses.orEmpty()
         occurrences = preview?.occurrences.orEmpty()
         catalogLoaded = preview != null
-        if (clearSelection) {
-            selectedOccurrences = previousSelection.intersect(occurrences.filterNot(SourceCalendarOccurrence::isCancelled).map { it.identity }.toSet())
-            lastSelectionRemovedCount = previousSelection.size - selectedOccurrences.size
+        reconcileSelection(selectedOccurrences, restoring = false)
+    }
+
+    private val eligible: Set<SourceOccurrenceIdentity> get() = SourceBulkSelection.allSelectable(occurrences)
+
+    fun restoreSelection(selection: Set<SourceOccurrenceIdentity>) {
+        reconcileSelection(selection, restoring = true)
+    }
+
+    private fun reconcileSelection(requested: Set<SourceOccurrenceIdentity>, restoring: Boolean) {
+        selectedOccurrences = requested.intersect(eligible)
+        lastSelectionRemovedCount = requested.size - selectedOccurrences.size
+        selectionNotice = when {
+            requested.isEmpty() && (restoring || snapshots.previous == null) -> null
+            restoring -> message(1001, selectedOccurrences.size, lastSelectionRemovedCount)
+            else -> message(1002, selectedOccurrences.size, lastSelectionRemovedCount)
         }
     }
 
-    fun toggleSelection(identity: SourceOccurrenceIdentity) {
-        selectedOccurrences = if (identity in selectedOccurrences) selectedOccurrences - identity else selectedOccurrences + identity
+    private fun choose(next: Set<SourceOccurrenceIdentity>) {
+        selectedOccurrences = next
+        selectionNotice = null
     }
 
-    fun selectAllOccurrences() { selectedOccurrences = occurrences.filterNot(SourceCalendarOccurrence::isCancelled).map(SourceCalendarOccurrence::identity).toSet() }
-    fun clearSelection() { selectedOccurrences = emptySet() }
+    fun toggleSelection(identity: SourceOccurrenceIdentity) {
+        if (identity !in eligible) return
+        choose(if (identity in selectedOccurrences) selectedOccurrences - identity else selectedOccurrences + identity)
+    }
 
-    fun includeInSelection(identities: Set<SourceOccurrenceIdentity>) { selectedOccurrences = selectedOccurrences + identities }
-    fun excludeFromSelection(identities: Set<SourceOccurrenceIdentity>) { selectedOccurrences = selectedOccurrences - identities }
+    fun selectAllOccurrences() = choose(eligible)
+    fun clearSelection() = choose(emptySet())
+
+    fun includeInSelection(identities: Set<SourceOccurrenceIdentity>) = choose(selectedOccurrences + identities.intersect(eligible))
+    fun excludeFromSelection(identities: Set<SourceOccurrenceIdentity>) = choose(selectedOccurrences - identities)
 
     /** Gleiche zeitliche Grundlage für Anzeige, Bearbeitung und spätere Vorschau. */
     fun materializedRules(ledger: RuleLedger): List<SyncRule> =
         GroupAttendanceRuleResolver.materialize(ledger, occurrences, snapshots.active?.capturedAt ?: clock.instant())
 
-    fun attendanceScopeCount(): Int? {
-        val scope = SourceAttendanceScope.resolve(occurrences, editorSelection, pendingAttendanceScope, pendingEffectiveDate)
-            ?: return null
-        if (pendingAttendance != AttendanceState.STOP_ATTENDING) return scope.size
-        val now = clock.instant()
-        return when (pendingAttendanceScope) {
-            AttendanceEditScope.ALL_OCCURRENCES -> 0
-            AttendanceEditScope.ONLY_THIS_OCCURRENCE -> if (scope.size > 1 && scope.any { it.startsAt <= now }) 0 else scope.size
-            else -> scope.count { it.startsAt > now }
-        }
-    }
-
     /** Sammelformular vor Öffnen zurücksetzen; vorheriger Bereich/Favoritenaktion nicht auf neue Auswahl übertragen. */
     fun prepareAttendanceEditor(selection: Set<SourceOccurrenceIdentity>, firstState: AttendanceState): Boolean {
-        if (selection.isEmpty() || !occurrences.filter { it.isEligible }.map { it.identity }.toSet().containsAll(selection)) return false
+        if (selection.isEmpty() || !eligible.containsAll(selection)) return false
         pendingAttendance = firstState
         pendingAttendanceScope = AttendanceEditScope.ALL_OCCURRENCES
         pendingEffectiveDate = ""
@@ -315,7 +324,9 @@ internal class SourceReadWorkflowState(
             rules = nextLedger,
             sourceUids = sourceUids,
             favoriteAction = favoriteAction,
-            affectedOccurrences = selected.map { it.identity }.toSet(),
+            affectedOccurrences = selected.filter { item ->
+                single || item.instanceKey !in existing[item.sourceUid]?.instanceOverrides.orEmpty()
+            }.map { it.identity }.toSet(),
         )
     }
 }

@@ -99,6 +99,8 @@ class SourcePagesTest {
         // Schnellauswahl liegt seit der Geräte-Rückmeldung in einer zugeklappten Schublade.
         composeRule.onNodeWithTag("source-quick").performClick()
         composeRule.onNodeWithTag("source-current-course").assertTextEquals("当前课程：Synthetik Messtechnik")
+        composeRule.onNodeWithTag("source-disambiguate").assertIsDisplayed()
+        composeRule.onNodeWithTag("source-select-course").assertDoesNotExist()
         composeRule.onNodeWithTag("source-selection-list").performScrollToNode(hasText("Synthetik Regelung"))
         composeRule.onNodeWithText("Synthetik Regelung").performClick()
         composeRule.onNodeWithTag("source-current-course").assertTextEquals("当前课程：Synthetik Regelung")

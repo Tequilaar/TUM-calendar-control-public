@@ -86,7 +86,8 @@ fun CalendarControlState.confirmSourceAttendance() = saveSourceAttendance(null)
 
 private fun CalendarControlState.saveSourceAttendance(confirmed: SourceOccurrenceIdentity?) {
     historyConfirmation = null
-    if (sourceEditorOpened && !sourceEditorChanged && (!individualAttendanceMode || individualAttendanceDrafts == openedIndividualDrafts)) {
+    val unchanged = if (individualAttendanceMode) individualAttendanceDrafts == openedIndividualDrafts else !sourceEditorChanged
+    if (sourceEditorOpened && unchanged) {
         rememberAttendanceOptions()
         feedback = message(284)
         navigation.handleBack()
@@ -114,24 +115,34 @@ private fun CalendarControlState.saveSourceAttendance(confirmed: SourceOccurrenc
     navigation.handleBack()
 }
 
+/** Vorschau und Speichern durchlaufen dieselben Entwürfe. Der andere Modus bleibt unberührt. */
+internal fun CalendarControlState.individualEdits(
+    confirmed: SourceOccurrenceIdentity? = null,
+): Sequence<SourceAttendanceRuleResult> = sequence {
+    var ledger = ruleLedger
+    for (group in individualAttendanceGroups) {
+        val draft = individualAttendanceDrafts[group.key] ?: continue
+        val before = openedIndividualDrafts[group.key]
+        if (draft == before) continue
+        val result = sourceWorkflow.applyAttendanceRules(
+            ledger, group.selection,
+            draft.attendance.takeIf { it != before?.attendance },
+            draft.favorite.takeIf { it != before?.favorite } ?: SourceFavoriteAction.KEEP,
+            confirmed = confirmed, fullSelection = sourceWorkflow.editorSelection,
+        )
+        yield(result)
+        if (result !is SourceAttendanceRuleResult.Applied) break
+        ledger = result.rules
+    }
+}
+
 /** Erst nach vollständiger Prüfung atomar speichern; kein Teilzustand bei späterem Datumsfehler. */
 private fun CalendarControlState.confirmIndividualSourceAttendance(confirmed: SourceOccurrenceIdentity?) {
-    val groups = individualAttendanceGroups
-    if (groups.isEmpty()) { feedback = message(289); return }
-    var nextLedger = ruleLedger
     val results = mutableListOf<SourceAttendanceRuleResult.Applied>()
-    for (group in groups) {
-        val draft = individualAttendanceDrafts[group.key] ?: IndividualAttendanceDraft()
-        if (!sourceEditorChanged && draft == openedIndividualDrafts[group.key]) continue
-        val before = openedIndividualDrafts[group.key]
-        val result = checkedEdit(sourceWorkflow.applyAttendanceRules(nextLedger, group.selection,
-            if (sourceAttendanceChanged || draft.attendance != before?.attendance) draft.attendance else null,
-            if (draft.favorite != before?.favorite) draft.favorite else SourceFavoriteAction.KEEP,
-            confirmed = confirmed, fullSelection = sourceWorkflow.editorSelection,
-        )) ?: return
-        nextLedger = result.rules
-        results += result
+    for (edit in individualEdits(confirmed)) {
+        results += checkedEdit(edit) ?: return
     }
+    val nextLedger = results.lastOrNull()?.rules ?: run { feedback = message(289); return }
     var nextCourses = projectedCourses(nextLedger)
     results.filter { it.favoriteAction != SourceFavoriteAction.KEEP }.forEach { result ->
         nextCourses = nextCourses.map { course -> if (course.id in result.sourceUids) course.copy(isFavorite = result.favoriteAction == SourceFavoriteAction.ADD) else course }
@@ -139,7 +150,7 @@ private fun CalendarControlState.confirmIndividualSourceAttendance(confirmed: So
     if (!commitUserData(nextLedger, nextCourses)) return
     invalidateWritePreview()
     rememberAttendanceOptions()
-    feedback = message(290, (groups.size))
+    feedback = message(290, (results.size))
     navigation.handleBack()
 }
 

@@ -53,14 +53,14 @@ internal fun LazyListScope.sourceGroupItems(
     groups: List<SourceCourseDisplayGroup>,
     expandedKeys: Set<String>,
     onExpand: (String) -> Unit,
-    onCurrent: (String) -> Unit,
+    onCurrent: (String, String?) -> Unit,
 ) {
     if (groups.isEmpty()) item { DesignNote(tr(message(617)), tr(message(618)), Modifier.padding(top = 8.dp)) }
     groups.forEach { group ->
         val key = SourceBulkSelection.keyOf(group)
         val expanded = key in expandedKeys
         item(key = "group:$key") {
-            SourceGroupHeader(group, expanded, Modifier.animateItem()) { onExpand(key); onCurrent(key) }
+            SourceGroupHeader(group, expanded, Modifier.animateItem()) { onExpand(key); onCurrent(key, null) }
         }
         // Aufgeklappt: Kennzahlen, dann Termine; Einträge blenden ein und schieben die Liste weich (animateItem).
         if (expanded) {
@@ -78,7 +78,7 @@ internal fun LazyListScope.sourceGroupItems(
                         showTitle = false,
                         changes = state.sourceChanges.kindsOf(occurrence.identity),
                         modifier = Modifier.animateItem().padding(start = 16.dp),
-                        onToggle = { onCurrent(key); state.toggleSourceOccurrenceSelection(occurrence.identity) },
+                        onToggle = { onCurrent(key, occurrence.sourceUid); state.toggleSourceOccurrenceSelection(occurrence.identity) },
                     )
                 }
             }

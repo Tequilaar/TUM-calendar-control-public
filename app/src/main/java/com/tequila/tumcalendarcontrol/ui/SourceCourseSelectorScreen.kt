@@ -58,10 +58,11 @@ private val TextInset = Modifier.padding(horizontal = 4.dp)
 private enum class SourceBrowserMode(val label: String) { GROUPS(message(717)), DATES(message(718)) }
 
 /** Seitenzustand: Ansicht, aufgeklappte Kurse (zeilengetrennte Schlüssel) und „aktueller Kurs“ der Schnellauswahl; alles speicherbar. */
-private class SelectorUi(mode: MutableState<String>, expanded: MutableState<String>, current: MutableState<String>, quick: MutableState<Boolean>) {
+private class SelectorUi(mode: MutableState<String>, expanded: MutableState<String>, current: MutableState<String>, sourceUid: MutableState<String?>, quick: MutableState<Boolean>) {
     var mode by mode
     var expanded by expanded
     var current by current
+    var currentUid by sourceUid
     var quick by quick
 }
 
@@ -77,11 +78,14 @@ fun SourceCourseSelectorScreen(state: CalendarControlState) {
         outputWindow = outputWindow,
         zoneId = CourseBrowserZone,
     )
+    // Die UID bleibt flüchtig. Nach Versionswechsel muss eine mehrdeutige Gruppe neu gewählt werden.
+    val sourceUid = androidx.compose.runtime.remember(state.savedSourceSnapshots.active) { mutableStateOf<String?>(null) }
     val ui = SelectorUi(
         rememberSaveable { mutableStateOf(SourceBrowserMode.GROUPS.name) },
         // Anfangs alles zugeklappt: schneller Überblick und Auswahl auch bei vielen Kursen (Rückmeldung vom Gerät).
         rememberSaveable { mutableStateOf("") },
         rememberSaveable { mutableStateOf("") },
+        sourceUid,
         rememberSaveable { mutableStateOf(false) },
     )
     val dates = rememberSourceDateBrowser(state, outputWindow)
@@ -91,10 +95,10 @@ fun SourceCourseSelectorScreen(state: CalendarControlState) {
             sourceGroupItems(
                 state, groups, expandedKeys,
                 onExpand = { key -> ui.expanded = (if (key in expandedKeys) expandedKeys - key else expandedKeys + key).joinToString("\n") },
-                onCurrent = { ui.current = it },
+                onCurrent = { key, uid -> ui.current = key; ui.currentUid = uid },
             )
         } else {
-            sourceDateItems(state, dates, onCurrent = { ui.current = it })
+            sourceDateItems(state, dates, onCurrent = { key, uid -> ui.current = key; ui.currentUid = uid })
         }
     }
     val hasSelection = state.selectedSourceOccurrences.isNotEmpty()
@@ -155,7 +159,10 @@ private fun SourceSelectorControls(state: CalendarControlState, ui: SelectorUi) 
     val current = SourceBulkSelection.currentGroup(unfiltered, ui.current)
     val allSelected = all.isNotEmpty() && selection.containsAll(all)
     DesignSection(tr(state.sourceSnapshotLabel), TextInset)
-    DesignText(tr(message(693, unfiltered.size, all.size)), 19, TextInset)
+    DesignText(tr(message(693, state.sourceCourses.size, all.size)), 19, TextInset)
+    state.sourceWorkflow.selectionNotice?.let {
+        DesignText(tr(it), 12, TextInset.testTag("selection-origin"), muted = true)
+    }
     // Änderungen gegenüber der vorherigen Lesung (nur neueste Version aktiv); Details auf eigener Seite.
     SourceChangeCard(state)
     DesignField("", state.sourceBrowserQuery, state::updateSourceBrowserQuery, Modifier.testTag("source-search"), placeholder = tr(message(616)), search = true)
@@ -170,11 +177,16 @@ private fun SourceSelectorControls(state: CalendarControlState, ui: SelectorUi) 
                     tr(if (allSelected) message(746, all.size) else message(705, all.size)), Modifier.testTag("source-select-all"), primary = false, enabled = all.isNotEmpty(),
                 ) { if (allSelected) state.clearSourceCourseSelection() else state.selectAllSourceOccurrences() }
                 if (current != null) {
-                    val courseIds = SourceBulkSelection.courseAdditions(current)
-                    val courseSelected = selection.containsAll(courseIds)
-                    DesignPillButton(
-                        tr(if (courseSelected) message(747, courseIds.size) else message(706, courseIds.size)), Modifier.testTag("source-select-course"), primary = false,
-                    ) { if (courseSelected) state.excludeSourceOccurrences(courseIds) else state.includeSourceOccurrences(courseIds) }
+                    val courseIds = SourceBulkSelection.courseAdditions(current, ui.currentUid, occurrences)
+                    val courseSelected = courseIds.isNotEmpty() && selection.containsAll(courseIds)
+                    if (courseIds.isEmpty()) {
+                        DesignText(tr(message(1003)), 12, TextInset.testTag("source-disambiguate"), muted = true)
+                    } else {
+                        DesignPillButton(
+                            tr(if (courseSelected) message(747, courseIds.size) else message(706, courseIds.size)),
+                            Modifier.testTag("source-select-course"), primary = false,
+                        ) { if (courseSelected) state.excludeSourceOccurrences(courseIds) else state.includeSourceOccurrences(courseIds) }
+                    }
                     DesignText(tr(message(707, current.displayTitle)), 12, TextInset.testTag("source-current-course"), muted = true)
                 }
                 DesignText(tr(message(708)), 11, TextInset, muted = true)

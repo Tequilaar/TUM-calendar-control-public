@@ -71,7 +71,12 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
         // Umfang: große Zahl, darunter Aufteilung nach Kursen und Campus-Terminen.
         DesignSection(tr(message(413)), TextInset)
         DesignText(preview.desiredEventCount.toString(), 56, TextInset.testTag("write-count"), weight = FontWeight.Light)
-        DesignText(tr(message(414, preview.desiredEventCount, state.managedSourceCandidateCount, state.managedManualCandidateCount)), 14, TextInset)
+        val counts = state.outputCounts()
+        DesignText(tr(message(414, counts.courses, counts.occurrences, counts.manual)), 14, TextInset.testTag("write-breakdown"))
+        val totals = if (counts.targetRecords == null || counts.expectedChanges == null) message(1005)
+            else message(1004, counts.targetRecords, counts.expectedChanges)
+        DesignText(tr(totals), 12, TextInset.testTag("write-target-records"), muted = true)
+        state.sourceWorkflow.selectionNotice?.let { DesignText(tr(it), 12, TextInset, muted = true) }
         val hint = when {
             state.outputWorkflow.journalError == StorageStatus.DAMAGED -> message(955)
             state.outputWorkflow.journalError == StorageStatus.UNSUPPORTED -> message(956)
@@ -115,7 +120,7 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
                         tr(message(970)) to changes.count { it.type == SyncChangeType.UPDATE }.toString(),
                         tr(message(971)) to changes.count { it.type == SyncChangeType.KEEP }.toString(),
                     )
-                    DesignText(tr(message(988, state.managedSourceCandidateCount, state.managedManualCandidateCount)), 12, muted = true)
+                    DesignText(tr(message(988, counts.occurrences, counts.manual)), 12, muted = true)
                 }
             }
         }

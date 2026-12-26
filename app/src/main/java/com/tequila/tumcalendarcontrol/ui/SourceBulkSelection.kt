@@ -16,7 +16,7 @@ internal object SourceBulkSelection {
 
     /** Alle wählbaren Termine (ohne abgesagte) – unabhängig von Suche und Anzeigefilter. */
     fun allSelectable(occurrences: List<SourceCalendarOccurrence>): Set<SourceOccurrenceIdentity> =
-        occurrences.filterNot(SourceCalendarOccurrence::isCancelled).map(SourceCalendarOccurrence::identity).toSet()
+        occurrences.filter(SourceCalendarOccurrence::isEligible).map(SourceCalendarOccurrence::identity).toSet()
 
     /** Anzeigegruppen ohne Suche/Filter: Grundlage für Zählung und Inhalt des „aktuellen Kurses“. */
     fun unfilteredGroups(occurrences: List<SourceCalendarOccurrence>, selected: Set<SourceOccurrenceIdentity>): List<SourceCourseDisplayGroup> =
@@ -26,11 +26,19 @@ internal object SourceBulkSelection {
 
     fun keyOf(occurrence: SourceCalendarOccurrence): String = SourceCourseBrowserModel.normalizedDisplayKey(occurrence.title)
 
-    /** Zuletzt aufgeklappter oder angetippter Kurs; ohne gültigen Schlüssel der erste Kurs. */
+    /** Start mit der ersten Gruppe. Ein veralteter Schlüssel darf niemals eine andere Gruppe wählen. */
     fun currentGroup(groups: List<SourceCourseDisplayGroup>, currentKey: String?): SourceCourseDisplayGroup? =
-        groups.firstOrNull { keyOf(it) == currentKey } ?: groups.firstOrNull()
+        if (currentKey.isNullOrEmpty()) groups.firstOrNull() else groups.firstOrNull { keyOf(it) == currentKey }
 
-    /** Ganzen Kurs nur hinzufügen: andere Auswahl bleibt, erneutes Ausführen ändert nichts. */
-    fun courseAdditions(group: SourceCourseDisplayGroup): Set<SourceOccurrenceIdentity> =
-        group.occurrences.map(SourceCalendarOccurrence::identity).toSet()
+    /** Die Anzeige darf gleichnamige Kurse bündeln. Die Schnellaktion folgt genau einer UID. */
+    fun courseAdditions(
+        group: SourceCourseDisplayGroup,
+        currentUid: String? = null,
+        snapshot: List<SourceCalendarOccurrence> = group.occurrences,
+    ): Set<SourceOccurrenceIdentity> {
+        val members = group.occurrences.map { it.sourceUid }.toSet()
+        val uid = currentUid ?: members.singleOrNull() ?: return emptySet()
+        if (uid !in members) return emptySet()
+        return snapshot.filter { it.isEligible && it.sourceUid == uid }.map { it.identity }.toSet()
+    }
 }

@@ -414,8 +414,8 @@
     <string name="msg_0410" formatted="false">"Estimate from local records. On confirmation, targets are checked and missing events restored. Calendars unchanged so far."</string>
     <string name="msg_0411" formatted="false">"No events queued"</string>
     <string name="msg_0412" formatted="false">"Select courses again in settings. Cleanup of written events is handled separately there."</string>
-    <string name="msg_0413" formatted="false">"This write"</string>
-    <string name="msg_0414" formatted="false">"{0} events total: {1} course events, {2} campus events."</string>
+    <string name="msg_0413" formatted="false">"Events in this preview"</string>
+    <string name="msg_0414" formatted="false">"{0} courses · {1} occurrences · {2} manual events"</string>
     <string name="msg_0415" formatted="false">"Cancelled previous events found"</string>
     <string name="msg_0416" formatted="false">"{0} previous entries (counted per target) were cancelled by the source. Normal writes do not delete deselected courses, so no automatic cleanup. Verify and confirm under “Clean up written events”."</string>
     <string name="msg_0417" formatted="false">"Verify &amp; clean up cancelled events"</string>
@@ -640,7 +640,7 @@
     <string name="msg_0636" formatted="false">"Next: choose courses"</string>
     <string name="msg_0637" formatted="false">"After reading, choose courses, then attendance and favorites. Review affected counts for local and Google calendars before confirming the write."</string>
     <string name="msg_0638" formatted="false">"Read courses again"</string>
-    <string name="msg_0639" formatted="false">"Save as latest version and clear current selection; earlier successful version remains selectable. Attendance and favorites retained. Continue?"</string>
+    <string name="msg_0639" formatted="false">"A successful read keeps selected occurrences that are still active. New occurrences stay unselected. You can switch back to the previous version. Read again?"</string>
     <string name="msg_0640" formatted="false">"Read again"</string>
     <string name="msg_0641" formatted="false">"Quick ranges"</string>
     <string name="msg_0642" formatted="false">"From today"</string>
@@ -987,7 +987,7 @@
     <string name="msg_0985" formatted="false">"{0} · {1} to delete, including {2} without a mapping · {3} already absent"</string>
     <string name="msg_0986" formatted="false">"{0} – {1} · Berlin time"</string>
     <string name="msg_0987" formatted="false">"{0} done · {1} pending on this calendar"</string>
-    <string name="msg_0988" formatted="false">"{0} classes · {1} manual items"</string>
+    <string name="msg_0988" formatted="false">"{0} course occurrences · {1} manual events"</string>
     <string name="msg_0989" formatted="false">"Target check failed. Resolve conflicting entries or restore access and preview again."</string>
     <string name="msg_0990" formatted="false">"Completed {0} · Unprocessed {1} · Awaiting verification {2}"</string>
     <string name="msg_0991" formatted="false">"Open the preview again to recheck interrupted writes. If a calendar creation is uncertain, check the original calendar first."</string>
@@ -1000,4 +1000,10 @@
     <string name="msg_0998" formatted="false">"Mark this one gray"</string>
     <string name="msg_0999" formatted="false">"The selection or rules changed. Review them again."</string>
     <string name="msg_1000" formatted="false">"This backup could change past gray occurrences. Original data retained. Review the rules and start dates."</string>
+    <string name="msg_1001" formatted="false">"Restored {0} selected occurrences. Skipped {1} missing or cancelled ones. Review your selection before writing."</string>
+    <string name="msg_1002" formatted="false">"Version changed. Kept {0} selected occurrences and dropped {1}. New occurrences stay unselected."</string>
+    <string name="msg_1003" formatted="false">"Several courses share this title. Tap an occurrence first to select just its source course."</string>
+    <string name="msg_1004" formatted="false">"Across calendars, {0} records in this preview include {1} to create or update."</string>
+    <string name="msg_1005" formatted="false">"Target totals are unavailable until the calendar conflict is resolved."</string>
+    <string name="msg_1006" formatted="false">"{0} occurrences remain selected for calendar output. Saving rules keeps this selection."</string>
 </resources>

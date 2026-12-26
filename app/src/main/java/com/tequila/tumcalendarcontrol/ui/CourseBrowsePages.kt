@@ -35,7 +35,7 @@ internal fun OverviewHome(state: CalendarControlState) {
         // Prüfungen/Fristen der nächsten 30 Tage (nur wenn vorhanden); Antippen öffnet die Campustermine.
         UpcomingDeadlinesCard(state, Modifier.padding(bottom = 12.dp))
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            DesignText(tr(message(693, groups.size, groups.sumOf { it.courses.size })), 12, muted = true, modifier = Modifier.weight(1f))
+            DesignText(tr(message(693, state.displayedCourses.map { it.id }.distinct().size, groups.sumOf { it.courses.size })), 12, muted = true, modifier = Modifier.weight(1f))
             DesignText(
                 tr(message(694)) + "  ↗", 14, color = colors.accent, weight = FontWeight.Medium,
                 // Tippfläche 48 dp hoch; Zeilenabstand darunter entsprechend verringert, Lage bleibt gleich.

@@ -116,7 +116,9 @@ class CalendarControlState(
         sourceWorkflow.browserFilter = runCatching { SourceCourseFilter.valueOf(memory.sourceFilter) }.getOrDefault(SourceCourseFilter.ALL)
         visibleSourceStatuses = memory.visibleSourceStatuses.mapNotNullTo(mutableSetOf()) { runCatching { TumEventStatus.valueOf(it) }.getOrNull() }
             .ifEmpty { TumEventStatus.entries.toMutableSet() }
-        sourceWorkflow.includeInSelection(memory.selection.intersect(currentSourceOccurrences.map { it.identity }.toSet()))
+        historyConfirmation = null
+        sourceWorkflow.restoreSelection(memory.selection)
+        invalidateWritePreview()
     }
     val persistedPageMemory: PageMemory get() = pageMemory.copy(
         selection = selectedSourceOccurrences,
@@ -251,9 +253,9 @@ class CalendarControlState(
     var cleanupCatalogReadToken by mutableStateOf(0L)
         internal set
 
-    /** Vorschau zählt nur generierte Identitätspräfixe; keine Quelltitel oder Inhalte offenlegen. */
-    val managedSourceCandidateCount: Int get() = managedDesiredEvents.count { !it.identity.sourceUid.startsWith("manual:") }
-    val managedManualCandidateCount: Int get() = managedDesiredEvents.count { it.identity.sourceUid.startsWith("manual:") }
+    /** Kandidaten über die beim Erstellen der Vorschau gebundene Auswahl zuordnen. */
+    val managedSourceCandidateCount: Int get() = outputCounts().occurrences
+    val managedManualCandidateCount: Int get() = outputCounts().manual
     /** Explizit abgesagte zuvor geschriebene Termine; normale Ausgabe behandelt Abwahl nicht als Löschung. */
     val managedCancelledMappedCount: Int get() {
         val cancelled = currentSourceOccurrences.filter(SourceCalendarOccurrence::isCancelled)
@@ -370,7 +372,7 @@ class CalendarControlState(
         return errors
     }
 
-    val sourceAttendanceAffectedCount: Int? get() = sourceWorkflow.attendanceScopeCount()
+    val sourceAttendanceAffectedCount: Int? get() = attendanceScopeCount()
 
     fun resolveSourceReloadConfirmation(accepted: Boolean) {
         when (val request = sourceWorkflow.resolveReloadConfirmation(accepted, privateSyncConfiguration.hasTumSubscription)) {
@@ -416,6 +418,8 @@ class CalendarControlState(
             is SourceReadResolution.Success -> {
                 invalidateWritePreview()
                 refreshCoursesFromSource()
+                historyConfirmation = null
+                selectedInstanceKey = null
                 selectedCourseId = courses.firstOrNull()?.id ?: ""
                 navigation.openSourcePreview()
                 feedback = if (sourceWorkflow.lastSelectionRemovedCount > 0) {
@@ -438,6 +442,8 @@ class CalendarControlState(
         }
         refreshCoursesFromSource()
         invalidateWritePreview()
+        historyConfirmation = null
+        selectedInstanceKey = null
         selectedCourseId = courses.firstOrNull()?.id.orEmpty()
         feedback = message(281, (sourceSnapshotLabel), (if (sourceWorkflow.lastSelectionRemovedCount > 0) message(282, (sourceWorkflow.lastSelectionRemovedCount)) else ""))
     }

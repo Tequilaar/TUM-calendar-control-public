@@ -414,8 +414,8 @@
     <string name="msg_0410" formatted="false">"Schätzung anhand lokaler Aufzeichnungen. Nach Bestätigung wird das Ziel geprüft und fehlende Termine ergänzt. Kalender bisher unverändert."</string>
     <string name="msg_0411" formatted="false">"Keine auszugebenden Termine"</string>
     <string name="msg_0412" formatted="false">"In Einstellungen erneut Kurse auswählen. Bereinigung geschriebener Termine erfolgt dort getrennt."</string>
-    <string name="msg_0413" formatted="false">"Diese Ausgabe"</string>
-    <string name="msg_0414" formatted="false">"{0} Termine insgesamt: {1} Kurstermine, {2} Campustermine."</string>
+    <string name="msg_0413" formatted="false">"Termine in der Vorschau"</string>
+    <string name="msg_0414" formatted="false">"{0} Kurse · {1} Kurstermine · {2} eigene Termine"</string>
     <string name="msg_0415" formatted="false">"Abgesagte frühere Termine gefunden"</string>
     <string name="msg_0416" formatted="false">"{0} frühere Einträge (nach Ziel gezählt) wurden an der Quelle abgesagt. Normale Ausgabe löscht keine abgewählten Kurse; daher keine automatische Bereinigung. Unter „Geschriebene Termine bereinigen“ prüfen und bestätigen."</string>
     <string name="msg_0417" formatted="false">"Abgesagte Termine prüfen &amp; bereinigen"</string>
@@ -640,7 +640,7 @@
     <string name="msg_0636" formatted="false">"Weiter: Kurse auswählen"</string>
     <string name="msg_0637" formatted="false">"Nach Lesen Kurse wählen, dann Teilnahme und Favoriten einstellen. Vor Ausgabe betroffene Mengen für lokalen und Google-Kalender prüfen; erst danach bestätigen."</string>
     <string name="msg_0638" formatted="false">"Kurse erneut lesen"</string>
-    <string name="msg_0639" formatted="false">"Als neueste Version speichern und aktuelle Auswahl löschen; frühere erfolgreiche Version bleibt wählbar. Teilnahme und Favoriten bleiben erhalten. Fortfahren?"</string>
+    <string name="msg_0639" formatted="false">"Bei Erfolg bleiben nur weiterhin aktive Termine ausgewählt. Neue Termine bleiben abgewählt. Die vorherige Version bleibt verfügbar. Neu lesen?"</string>
     <string name="msg_0640" formatted="false">"Erneut lesen"</string>
     <string name="msg_0641" formatted="false">"Schnellauswahl"</string>
     <string name="msg_0642" formatted="false">"Ab heute"</string>
@@ -987,7 +987,7 @@
     <string name="msg_0985" formatted="false">"{0} · {1} löschen, davon {2} ohne Zuordnung · {3} bereits abwesend"</string>
     <string name="msg_0986" formatted="false">"{0} – {1} · Berliner Zeit"</string>
     <string name="msg_0987" formatted="false">"{0} erledigt · {1} offen in diesem Kalender"</string>
-    <string name="msg_0988" formatted="false">"{0} Veranstaltungen · {1} eigene Termine"</string>
+    <string name="msg_0988" formatted="false">"{0} Kurstermine · {1} eigene Termine"</string>
     <string name="msg_0989" formatted="false">"Zielprüfung fehlgeschlagen. Konflikte oder Zugriff klären und erneut prüfen."</string>
     <string name="msg_0990" formatted="false">"Erledigt {0} · Offen {1} · Zu prüfen {2}"</string>
     <string name="msg_0991" formatted="false">"Für unterbrochene Ausgaben die Vorschau erneut öffnen. Bei unklarer Anlage zunächst den ursprünglichen Kalender prüfen."</string>
@@ -1000,4 +1000,10 @@
     <string name="msg_0998" formatted="false">"Nur diesen Termin grau markieren"</string>
     <string name="msg_0999" formatted="false">"Auswahl oder Regeln geändert. Bitte erneut prüfen."</string>
     <string name="msg_1000" formatted="false">"Diese Sicherung könnte frühere graue Termine ändern. Originaldaten bleiben erhalten. Bitte Regeln und Startdaten prüfen."</string>
+    <string name="msg_1001" formatted="false">"{0} Termine wieder ausgewählt. {1} fehlende oder abgesagte übersprungen. Auswahl vor dem Schreiben prüfen."</string>
+    <string name="msg_1002" formatted="false">"Version gewechselt. {0} Termine bleiben ausgewählt, {1} entfallen. Neue Termine bleiben abgewählt."</string>
+    <string name="msg_1003" formatted="false">"Mehrere Kurse haben diesen Titel. Zuerst einen Termin antippen, um den Quellkurs festzulegen."</string>
+    <string name="msg_1004" formatted="false">"Insgesamt {0} Einträge in den Zielkalendern, davon {1} zum Anlegen oder Ändern."</string>
+    <string name="msg_1005" formatted="false">"Bei Kalenderkonflikten ist die Gesamtzahl noch offen."</string>
+    <string name="msg_1006" formatted="false">"{0} Termine für die Ausgabe ausgewählt. Speichern ändert diese Auswahl nicht."</string>
 </resources>
