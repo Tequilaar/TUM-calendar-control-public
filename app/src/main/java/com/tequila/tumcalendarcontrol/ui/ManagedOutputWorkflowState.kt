@@ -30,6 +30,8 @@ internal class ManagedOutputWorkflowState {
     var cleanupRequest by mutableStateOf<CleanupRequest?>(null)
     var cleanupToken by mutableLongStateOf(0L)
     var preview by mutableStateOf<ManagedSyncPreview?>(null)
+    // Während einer laufenden Ausgabe darf die Vorschau nicht für die nächste Bestätigung gelten.
+    var previewChangedDuringWrite = false
     var desiredEvents by mutableStateOf<List<DesiredCalendarEvent>>(emptyList())
     var syncRequested by mutableStateOf(false)
         private set

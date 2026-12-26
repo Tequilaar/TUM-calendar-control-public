@@ -1,19 +1,16 @@
 /*
  * Aufgabe: Navigation, Darstellung, Kurse, Suche, Favoriten, Teilnahme, Profil und Ausgabezustände halten. Aktionen
- *   zu Teilnahme, Verbindungen/Prüfung, Sicherung, eigenen Terminen, Bereinigung und Google liegen als Erweiterungen in
+ *   zu Teilnahme, Verbindung, Sicherung, eigenen Terminen, Ausgabe und Bereinigung liegen als Erweiterungen in
  *   State*Actions.kt, gemeinsame Typen in CalendarControlTypes.kt; dafür nötige Mitglieder sind modulintern (internal).
  * Ein-/Ausgabe: Benutzerabsichten und Adapterergebnisse -> beobachtbarer Kurs-/Navigations-/Ausgabezustand.
- * Nebenwirkungen: Keine externen Aktionen; reine Berechnung/Darstellung oder bestehende Aufrufrückmeldung.
+ * Nebenwirkungen: Ändert beobachtbare Zustände und speichert Nutzereingaben über UserDataPersistence.
  * Nicht zuständig: Datenbank, Datumsdialog, echte Kalenderausgabe, Netzwerksynchronisierung oder Kontoidentität.
  */
 package com.tequila.tumcalendarcontrol.ui
 
-import com.tequila.tumcalendarcontrol.sync.boundTo
-import com.tequila.tumcalendarcontrol.sync.needsIdentityReview
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.tequila.tumcalendarcontrol.i18n.message
-import com.tequila.tumcalendarcontrol.i18n.joinMessages
 
 import androidx.compose.runtime.mutableStateOf
 import com.tequila.tumcalendarcontrol.domain.AttendanceState
@@ -32,22 +29,15 @@ import com.tequila.tumcalendarcontrol.sync.SourceCourse
 import com.tequila.tumcalendarcontrol.sync.SourceCalendarOccurrence
 import com.tequila.tumcalendarcontrol.sync.SourceChangeSummary
 import com.tequila.tumcalendarcontrol.sync.SourceOccurrenceIdentity
-import com.tequila.tumcalendarcontrol.sync.SyncCandidateFactory
-import com.tequila.tumcalendarcontrol.sync.ManagedSyncEngine
 import com.tequila.tumcalendarcontrol.sync.ManagedSyncPreview
-import com.tequila.tumcalendarcontrol.sync.ManagedSyncResult
 import com.tequila.tumcalendarcontrol.sync.ManualEventKind
 import com.tequila.tumcalendarcontrol.sync.OutputTarget
-import com.tequila.tumcalendarcontrol.sync.DesiredCalendarEvent
-import com.tequila.tumcalendarcontrol.sync.SyncRunSummary
 import com.tequila.tumcalendarcontrol.sync.StoredEventMapping
 import com.tequila.tumcalendarcontrol.sync.ManagedEventCleanupScope
-import com.tequila.tumcalendarcontrol.sync.ManagedEventIdentity
 import com.tequila.tumcalendarcontrol.sync.RuleLedgerBackup
 import com.tequila.tumcalendarcontrol.sync.AttendanceHistory
 import com.tequila.tumcalendarcontrol.sync.SourceCheckSettings
 import com.tequila.tumcalendarcontrol.sync.SourceCheckStatus
-import java.time.Instant
 import java.time.ZoneId
 
 class CalendarControlState(
@@ -241,32 +231,15 @@ class CalendarControlState(
     var managedSyncPreview: ManagedSyncPreview?
         get() = outputWorkflow.preview
         internal set(value) { outputWorkflow.preview = value }
-    private var managedDesiredEvents: List<DesiredCalendarEvent>
-        get() = outputWorkflow.desiredEvents
-        set(value) { outputWorkflow.desiredEvents = value }
     /** Bereinigungsbereich nur kurz vor/nach Bestätigung im Speicher; niemals im Regelbestand speichern. */
     internal var managedRollbackScope by mutableStateOf<ManagedEventCleanupScope>(ManagedEventCleanupScope.AllManagedEvents)
     internal var managedRollbackTargets by mutableStateOf<Set<OutputTarget>>(emptySet())
     internal var confirmedCleanup: CleanupRequest? = null
-    private var previewChangedDuringWrite = false
     var cleanupCatalogReadTargets by mutableStateOf<Set<OutputTarget>>(emptySet())
         internal set
     var cleanupCatalogReadToken by mutableStateOf(0L)
         internal set
 
-    /** Kandidaten über die beim Erstellen der Vorschau gebundene Auswahl zuordnen. */
-    val managedSourceCandidateCount: Int get() = outputCounts().occurrences
-    val managedManualCandidateCount: Int get() = outputCounts().manual
-    /** Explizit abgesagte zuvor geschriebene Termine; normale Ausgabe behandelt Abwahl nicht als Löschung. */
-    val managedCancelledMappedCount: Int get() {
-        val cancelled = currentSourceOccurrences.filter(SourceCalendarOccurrence::isCancelled)
-            .map { ManagedEventIdentity(it.sourceUid, it.instanceKey) }
-            .toSet()
-        val targets = managedSyncPreview?.targetChanges?.keys ?: enabledOutputTargets()
-        return ruleLedger.mappings.boundTo(privateSyncConfiguration).filter { it.identity in cancelled && it.target in targets }
-            .distinctBy { it.identity to it.target }
-            .size
-    }
     val managedSyncRequested: Boolean get() = outputWorkflow.syncRequested
     val managedRollbackRequested: Boolean get() = outputWorkflow.rollbackRequested
     val managedSyncInProgress: Boolean get() = outputWorkflow.inProgress
@@ -482,93 +455,6 @@ class CalendarControlState(
 
     fun updateSourceBrowserFilter(filter: SourceCourseFilter) { sourceBrowserFilter = filter }
 
-    fun requestSync() {
-        prepareCalendarWrite()
-    }
-
-    /** Vorbereitung nach „In Kalender schreiben“ berechnet nur Bestätigungsinformationen; kein Schreiben. */
-    fun prepareCalendarWrite() = requestManagedSyncPreview()
-
-    /** Differenz aus Quelle und Regeln berechnen; keine Zielabfrage, Erstellung oder Ausgabe. */
-    fun requestManagedSyncPreview() {
-        if (managedSyncInProgress) { feedback = message(297); return }
-        if (sourceWorkflow.identityReview != null || (sourceWorkflow.identityBlocked && selectedSourceOccurrences.isNotEmpty())) {
-            invalidateWritePreview()
-            navigation.openManagedSyncPreview()
-            feedback = message(1018)
-            return
-        }
-        if (currentSourceOccurrences.isEmpty() && ruleLedger.manualEvents.isEmpty()) {
-            invalidateWritePreview()
-            feedback = message(298)
-            return
-        }
-        val projection = sourceWorkflow.ruleProjection(ruleLedger)
-        if (projection.conflicts.any { it in selectedSourceOccurrences }) {
-            invalidateWritePreview()
-            feedback = null
-            navigation.openManagedSyncPreview()
-            return
-        }
-        val targets = enabledOutputTargets()
-        managedDesiredEvents = SyncCandidateFactory().build(
-            occurrences = currentSourceOccurrences,
-            selectedSourceOccurrences = selectedSourceOccurrences,
-            rules = projection.rules,
-            manualEvents = ruleLedger.manualEvents,
-            overrides = courses.associate { it.id to it.localOverride },
-            mustAttendReminder = calendarReminderMinutes,
-        )
-        managedSyncPreview = ManagedSyncEngine().preview(managedDesiredEvents, ruleLedger.mappings, targets, privateSyncConfiguration)
-        outputWorkflow.inputs = writeInputs()
-        navigation.openManagedSyncPreview()
-    }
-
-    /** Auch Schnelleinstiege und Teilziele benötigen genau dieselbe aktuelle Bestätigung. */
-    fun requestManagedSyncExecution() = confirmWrite(readyOnly = false)
-    fun requestReadyManagedSyncExecution() = confirmWrite(readyOnly = true)
-
-    internal val freshPreview: Boolean get() = managedSyncPreview != null && outputWorkflow.inputs == writeInputs()
-    internal val actionablePreview: Boolean get() = freshPreview && managedDesiredEvents.isNotEmpty() &&
-        cleanupCatalogReadTargets.isEmpty() && outputWorkflow.cleanupRequest == null && !managedSyncInProgress
-    val currentWriteTargets: Set<OutputTarget> get() = managedSyncPreview?.targetChanges?.keys.orEmpty()
-    val readyWriteTargets: Set<OutputTarget> get() = currentWriteTargets.filterTo(mutableSetOf()) {
-        it !in managedSyncPreview?.recoveryTargets.orEmpty() &&
-            (if (it == OutputTarget.LOCAL_CALENDAR) localCalendarPermissionGranted else hasGoogleAuthorization)
-    }
-
-    private fun confirmWrite(readyOnly: Boolean) {
-        if (managedSyncInProgress) return
-        val preview = managedSyncPreview ?: run { feedback = message(300); return }
-        if (!freshPreview) { invalidateWritePreview(); feedback = message(978); return }
-        if (cleanupCatalogReadTargets.isNotEmpty() || outputWorkflow.cleanupRequest != null) { feedback = message(299); return }
-        val targets = if (readyOnly) readyWriteTargets else currentWriteTargets
-        if (targets.isEmpty()) { feedback = if (readyOnly) message(305) else message(301); return }
-        if (!canResume(targets)) { feedback = message(991); return }
-        if (targets.any { target -> preview.targetChanges[target].orEmpty().any { it.reminders?.conflict == true } }) {
-            feedback = message(1042)
-            return
-        }
-        if (targets.any { it in preview.recoveryTargets }) { feedback = message(974); return }
-        if (OutputTarget.LOCAL_CALENDAR in targets && !localCalendarPermissionGranted) { feedback = message(302); return }
-        if (OutputTarget.GOOGLE_CALENDAR in targets && !hasGoogleAuthorization) { feedback = message(303); return }
-        if (managedDesiredEvents.isEmpty() || preview.candidates != managedDesiredEvents) { feedback = message(969); return }
-        outputWorkflow.confirmed = ManagedWritePlan(checkNotNull(outputWorkflow.inputs), preview, targets.toSet())
-        if (outputWorkflow.beginSync() != null) feedback = when {
-            preview.needsIdentityReview(targets) -> if (calendarReminderMinutes == null) message(1017) else message(1034)
-            readyOnly -> message(306)
-            else -> message(304)
-        }
-    }
-
-    /** Zielwahl ändert nur die aktuelle Ausgabe. Veraltete Eingaben nie durch Umschalten neu freigeben. */
-    fun toggleCurrentWriteTarget(target: OutputTarget) {
-        if (managedSyncInProgress || managedSyncPreview == null) return
-        if (!freshPreview) { invalidateWritePreview(); feedback = message(978); return }
-        val targets = if (target in currentWriteTargets) currentWriteTargets - target else currentWriteTargets + target
-        managedSyncPreview = ManagedSyncEngine().preview(managedDesiredEvents, ruleLedger.mappings, targets, privateSyncConfiguration)
-    }
-
     /** Quelle und Schreibprotokoll vereinigen; auch abgesagte/entfallene geschriebene Termine bleiben bereinigbar. */
     val cleanupOccurrences: List<SourceCalendarOccurrence> get() = cleanupOccurrencesForTargets(availableManagedOutputTargets())
 
@@ -576,72 +462,12 @@ class CalendarControlState(
 
     fun currentGoogleAccessToken(): String? = outputWorkflow.currentGoogleAccessToken()
     fun currentManagedOperationToken(): Long = outputWorkflow.operationToken
-    fun currentDesiredEvents(): List<DesiredCalendarEvent> = managedDesiredEvents
     fun currentManagedTargets(): Set<OutputTarget> = if (managedRollbackRequested) {
         managedRollbackTargets
     } else {
         outputWorkflow.confirmed?.targets.orEmpty()
     }
     fun currentManagedCleanupScope(): ManagedEventCleanupScope = managedRollbackScope
-
-    /** Nur zurückgegebene Zuordnungen und bereinigte Zahlen übernehmen; keine Token/Quellinhalte im Bestand. */
-    fun resolveManagedOperation(token: Long, result: ManagedSyncResult, configuration: PrivateSyncConfiguration) {
-        if (!outputWorkflow.finishOperation(token)) return
-        val confirmed = outputWorkflow.confirmed
-        // Eine erst für den nächsten Lesevorgang bearbeitete Zeitspanne ändert den aktiven Quellstand nicht.
-        val before = confirmed?.inputs
-        val wasCurrent = before != null && before.copy(configuration = before.configuration.copy(
-            sourceRangeStartDate = privateSyncConfiguration.sourceRangeStartDate,
-            sourceRangeEndDate = privateSyncConfiguration.sourceRangeEndDate,
-        )) == writeInputs()
-        outputWorkflow.confirmed = null
-        confirmedCleanup = null
-        writeProgress.finish()
-        if (result.reviewOnly) {
-            if (previewChangedDuringWrite || !wasCurrent) invalidateWritePreview()
-            else applyIdentityReview(result)
-            feedback = when {
-                !wasCurrent || previewChangedDuringWrite -> message(978)
-                result.failureSummary != null -> result.failureSummary
-                result.targetResults.any { it.revisedChanges != null } -> message(1016)
-                else -> message(1011)
-            }
-            return
-        }
-        ruleLedger = ruleLedger.copy(
-            mappings = result.mappings,
-            lastSummary = SyncRunSummary(
-                Instant.now(),
-                result.createdCount,
-                result.updatedCount,
-                result.removedCount,
-                result.targetResults.sumOf { target -> target.changes.count { it.type == com.tequila.tumcalendarcontrol.sync.SyncChangeType.KEEP } },
-                result.failureSummary,
-                result.cleanupDetailSummary ?: result.writeDetailSummary,
-            ),
-        )
-        privateSyncConfiguration = privateSyncConfiguration.copy(localCalendarId = configuration.localCalendarId, googleCalendarId = configuration.googleCalendarId)
-        if (previewChangedDuringWrite || !wasCurrent) invalidateWritePreview()
-        else refreshAfterOutput(result)
-        val pending = result.targetResults.sumOf { it.unverifiedCount }
-        val totals = if (confirmed == null || result.targetResults.isEmpty()) null else
-            message(990, result.targetResults.sumOf { it.changes.size }, result.targetResults.sumOf { it.skippedCount }, pending)
-        feedback = listOfNotNull(totals, result.cleanupDetailSummary ?: result.writeDetailSummary, result.failureSummary,
-            if (confirmed != null && pending > 0) message(991) else null)
-            .takeIf(List<String>::isNotEmpty)
-            ?.let { joinMessages(it) }
-            ?: message(314, (result.createdCount), (result.updatedCount), (result.removedCount))
-    }
-
-    fun failManagedOperation(token: Long, summary: String) {
-        if (outputWorkflow.finishOperation(token)) {
-            writeProgress.finish()
-            outputWorkflow.confirmed = null
-            confirmedCleanup = null
-            invalidateWritePreview()
-            feedback = summary
-        }
-    }
 
     fun openManualEvents() = navigation.openManualEvents()
     /** Vorgewählte Art beim nächsten Öffnen der Campustermine (Einstiege wie „Prüfung hinzufügen“). */
@@ -661,11 +487,6 @@ class CalendarControlState(
     }
 
     fun canHandleBack(): Boolean = navigation.canHandleBack()
-
-    private fun enabledOutputTargets(): Set<OutputTarget> = buildSet {
-        if (syncDestinations.localCalendarEnabled) add(OutputTarget.LOCAL_CALENDAR)
-        if (syncDestinations.googleCalendarEnabled) add(OutputTarget.GOOGLE_CALENDAR)
-    }
 
     /** Gespeicherte Ziel-ID erlaubt Bereinigung alter App-markierter Termine; keine Inhaltsanalyse oder Zielerstellung. */
     internal fun availableManagedOutputTargets(): Set<OutputTarget> = buildSet {
@@ -690,13 +511,4 @@ class CalendarControlState(
     private fun rememberPresentations() {
         courses.forEach { savedCoursePresentations[it.id] = CoursePresentation(it.isFavorite, it.localOverride) }
     }
-
-    internal fun invalidateWritePreview() {
-        if (managedSyncInProgress) { previewChangedDuringWrite = true; return }
-        previewChangedDuringWrite = false
-        managedSyncPreview = null
-        outputWorkflow.inputs = null
-        managedDesiredEvents = emptyList()
-    }
-
 }
