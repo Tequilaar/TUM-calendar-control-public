@@ -953,4 +953,10 @@
     <string name="msg_0951" formatted="false">"Erinnerung beim Schreiben"</string>
     <string name="msg_0952" formatted="false">"Fügt Pflichtkursen im Kalender eine Systemerinnerung hinzu, damit die Kalender-App (z. B. HONOR-Kalender) vor dem Kurs erinnert. Nach einer Änderung aktualisiert der nächste Schreibvorgang die geschriebenen Kurse einmal (in der Vorschau sichtbar); nur der eigene Kalender der App wird geändert."</string>
     <string name="msg_0953" formatted="false">"Keine Erinnerung"</string>
+    <string name="msg_0954" formatted="false">"Kalenderdaten sind geschützt"</string>
+    <string name="msg_0955" formatted="false">"Die gespeicherten Daten sind beschädigt. Original behalten und Sicherung vor der Wiederherstellung prüfen."</string>
+    <string name="msg_0956" formatted="false">"Unbekanntes Format. Eine kompatible App-Version verwenden. Es wurde nichts gespeichert."</string>
+    <string name="msg_0957" formatted="false">"Speicher nicht verfügbar. Gerät entsperren und erneut versuchen. Kalenderänderungen sind gesperrt."</string>
+    <string name="msg_0958" formatted="false">"Gespeicherte Daten erneut lesen"</string>
+    <string name="msg_0959" formatted="false">"Die Verbindung lässt sich mit dem Schlüssel nicht öffnen. Nach dem Entsperren erneut versuchen. App-Daten nicht löschen."</string>
 </resources>

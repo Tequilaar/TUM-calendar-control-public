@@ -24,6 +24,7 @@ data class PlatformManagedSyncOutcome(
 class PlatformManagedSyncRunner(private val context: Context, private val engine: ManagedSyncEngine = ManagedSyncEngine()) {
     /** Lesender Abgleich von der Bereinigungsseite; kein ensure/Erstellen und keine Löschung vorhandener Zuordnungen. */
     fun readCleanupCatalog(mappings: List<StoredEventMapping>, targets: Set<OutputTarget>, configuration: PrivateSyncConfiguration, googleAccessToken: String?): CleanupCatalogReadResult {
+        RuleLedgerPreferences(context).load()
         val bindings = buildList {
             if (OutputTarget.LOCAL_CALENDAR in targets) {
                 val resolution = AndroidLocalCalendarTarget(context.contentResolver).resolveExisting(configuration.localCalendarId)
@@ -72,6 +73,8 @@ class PlatformManagedSyncRunner(private val context: Context, private val engine
         cleanupScope: ManagedEventCleanupScope = ManagedEventCleanupScope.AllManagedEvents,
         control: WriteControl = WriteControl(),
     ): PlatformManagedSyncOutcome {
+        // Vor jeder Zielvorbereitung prüfen, nicht erst beim ersten Checkpoint.
+        RuleLedgerPreferences(context).load()
         var nextConfiguration = configuration
         val bindings = mutableListOf<TargetBinding>()
         val failures = mutableListOf<TargetSyncResult>()

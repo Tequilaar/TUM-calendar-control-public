@@ -64,6 +64,12 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
     val calendarReminderPreferences = remember(context) { com.tequila.tumcalendarcontrol.sync.CalendarReminderPreferences(context) }
     val privateSyncConfigurationStore = remember(context) { PrivateSyncConfigurationStore(context) }
     val ruleLedgerPreferences = remember(context) { RuleLedgerPreferences(context) }
+    var readAttempt by remember { mutableStateOf(0) }
+    val ledgerRead = remember(context, readAttempt) { ruleLedgerPreferences.read() }
+    if (ledgerRead.value == null) {
+        StorageRecovery(language, ledgerRead.status) { readAttempt++ }
+        return
+    }
     val courseOverridePreferences = remember(context) { CourseOverridePreferences(context) }
     val userDataPersistence = remember(ruleLedgerPreferences, courseOverridePreferences) {
         UserDataPersistence { ledger, courses ->
@@ -84,7 +90,7 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             initialAppearance = appearancePreferences.load(),
             initialSyncDestinations = syncDestinationPreferences.load(),
             initialPrivateSyncConfiguration = privateSyncConfigurationStore.load(),
-            initialRuleLedger = ruleLedgerPreferences.load(),
+            initialRuleLedger = ledgerRead.required(),
             initialSourceCheckSettings = sourceCheckSettingsStore.loadSettings(),
             initialSourceCheckStatus = sourceCheckSettingsStore.loadStatus(),
             initialCoursePresentations = courseOverridePreferences.loadPresentations(),

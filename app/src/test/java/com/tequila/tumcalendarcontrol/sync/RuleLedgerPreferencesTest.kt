@@ -48,6 +48,67 @@ class RuleLedgerPreferencesTest {
         assertEquals(beforeFailure, preferences.load())
     }
 
+    private val raw get() = context.getSharedPreferences("rule_ledger", Context.MODE_PRIVATE)
+    private val key = "serialized_ledger"
+
+    @Test fun absentAndEmptyAreDifferent() {
+        assertEquals(StorageStatus.ABSENT, preferences.read().status)
+        raw.edit().putString(key, "v2").commit()
+        assertEquals(StorageStatus.EMPTY, preferences.read().status)
+        assertEquals(RuleLedger(), preferences.load())
+    }
+
+    @Test fun everyEntryPointRefusesUnknownOrBrokenData() {
+        for (text in listOf("", "not-a-ledger", "v123", "v2\nother|row", "v2\nr|%%",
+            "v2\nm|YQ|QQ|2026-01-01T10:00:00Z|2026-01-01T11:00:00Z|MUST_ATTEND|NEXT",
+            "v2\nr|dWlk|true|MUST_ATTEND||future", "v2\nr|dWlk|true|MUST_ATTEND|\nr|dWlk|true|MUST_ATTEND|")) {
+            raw.edit().putString(key, text).commit()
+            assertTrue(runCatching { preferences.load() }.exceptionOrNull() is StorageBlocked)
+            assertFalse(preferences.save(RuleLedger()))
+            var called = false
+            assertEquals(null, preferences.saveBusinessState(RuleLedger()) { called = true; true })
+            assertFalse(called)
+            assertTrue(runCatching { preferences.checkpointMappings(emptyList()) }.isFailure)
+            assertEquals(text, raw.getString(key, null))
+        }
+    }
+
+    @Test fun unreadableLedgerStopsBeforePlatformAccess() {
+        raw.edit().putString(key, "v9").commit()
+        val runner = PlatformManagedSyncRunner(context)
+        val targets = OutputTarget.entries.toSet()
+        val config = PrivateSyncConfiguration()
+        val actions = listOf<() -> Any>(
+            { runner.execute(emptyList(), emptyList(), targets, config, null) },
+            { runner.rollback(emptyList(), targets, config, null) },
+            { runner.readCleanupCatalog(emptyList(), targets, config, null) },
+        )
+        actions.forEach { assertTrue(runCatching(it).exceptionOrNull() is StorageBlocked) }
+        assertTrue(context.getSharedPreferences("private_sync_configuration", Context.MODE_PRIVATE).all.isEmpty())
+    }
+
+    @Test fun oldDataIsCopiedBeforeFirstConversionAndNotReplacedByRetries() {
+        val original = "v1\nr|dWlk|true|MUST_ATTEND|"
+        raw.edit().putString(key, original).commit()
+        val before = preferences.load()
+        assertEquals(original, raw.getString(key, null))
+        repeat(2) { assertTrue(preferences.save(before)) }
+        assertEquals(original, raw.getString("before_v2", null))
+        assertEquals(before, preferences.load())
+        assertEquals("v2\nr|dWlk|true|MUST_ATTEND|", raw.getString(key, null))
+    }
+
+    @Test fun invalidPreferenceTypeAndCallbackFailurePreserveData() {
+        raw.edit().putInt(key, 5).commit()
+        assertEquals(StorageStatus.DAMAGED, preferences.read().status)
+        assertFalse(preferences.save(RuleLedger()))
+        assertEquals(5, raw.getInt(key, -1))
+        raw.edit().putString(key, "v2\nr|dWlk|true|MUST_ATTEND|").commit()
+        val before = preferences.load()
+        assertEquals(null, preferences.saveBusinessState(RuleLedger()) { error("synthetic") })
+        assertEquals(before, preferences.load())
+    }
+
     @Test fun `映射检查点只替换映射不覆盖业务规则`() {
         val rule = SyncRule("uid", true, AttendanceState.MUST_ATTEND)
         assertTrue(preferences.save(RuleLedger(rules = listOf(rule))))

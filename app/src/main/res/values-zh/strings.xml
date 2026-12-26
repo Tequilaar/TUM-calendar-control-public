@@ -953,4 +953,10 @@
     <string name="msg_0951" formatted="false">"写入时附带提醒"</string>
     <string name="msg_0952" formatted="false">"给写入日历的必去课程附带一条系统提醒，由日历应用（如荣耀日历）在课前提醒。更改后，下次写入会把已写入的课程更新一次，写入预览里可以看到；只改本 App 自己的日历。"</string>
     <string name="msg_0953" formatted="false">"不提醒"</string>
+    <string name="msg_0954" formatted="false">"日历数据已保护"</string>
+    <string name="msg_0955" formatted="false">"已保存的数据无法解析。原始数据仍保留，请先核对可用备份。"</string>
+    <string name="msg_0956" formatted="false">"当前版本无法识别数据格式。请使用兼容版本，原始数据未改动。"</string>
+    <string name="msg_0957" formatted="false">"存储暂不可用，请解锁设备后重试。已暂停日历操作。"</string>
+    <string name="msg_0958" formatted="false">"重新读取已保存的数据"</string>
+    <string name="msg_0959" formatted="false">"当前密钥无法读取连接配置，请解锁后重试。请勿清除应用数据。"</string>
 </resources>

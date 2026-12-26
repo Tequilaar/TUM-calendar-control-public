@@ -34,11 +34,10 @@ class ManualEventKindCodecTest {
         assertEquals(setOf(ManualEventKind.EXAM, ManualEventKind.DEADLINE, ManualEventKind.NORMAL), backup.manualEvents.map { it.kind }.toSet())
     }
 
-    @Test fun `unbekannte Art einer neueren Version wird als normal gelesen`() {
+    @Test fun `unbekannte Art sperrt eine verlustbehaftete Übernahme`() {
         val encoded = RuleLedgerCodec.encode(RuleLedger(manualEvents = listOf(item("x", ManualEventKind.EXAM)))).replace("|EXAM", "|KUENFTIG")
-        val decoded = RuleLedgerCodec.decodeOrNull(encoded)
-        assertTrue("Bestand bleibt erhalten", decoded != null)
-        assertEquals(ManualEventKind.NORMAL, decoded!!.manualEvents.single().kind)
+        assertEquals(StorageStatus.UNSUPPORTED, RuleLedgerCodec.read(encoded).status)
+        assertEquals(null, RuleLedgerCodec.decodeOrNull(encoded))
     }
 
     /** Die Art ändert nichts am geschriebenen Kalendertermin (keine Synchronisierungsänderung). */

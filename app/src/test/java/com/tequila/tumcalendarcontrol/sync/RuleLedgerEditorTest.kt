@@ -49,7 +49,7 @@ class RuleLedgerEditorTest {
         assertEquals(null, updated.last().instanceOverrides["a-instance"])
     }
 
-    @Test fun `资料库可往返特殊字符 映射和脱敏摘要 损坏数据安全清空`() {
+    @Test fun `资料库可往返特殊字符 映射和脱敏摘要 损坏数据拒绝读取`() {
         val ledger = RuleLedger(
             rules = listOf(firstCourse.copy(instanceOverrides = mapOf("k|中文" to AttendanceState.MUST_ATTEND))),
             manualEvents = listOf(ManualScheduleItem("manual-1", "合成 | 事项", Instant.parse("2026-10-01T08:00:00Z"), Instant.parse("2026-10-01T09:00:00Z"), AttendanceState.CHOOSE_TO_ATTEND)),
@@ -59,7 +59,7 @@ class RuleLedgerEditorTest {
         )
         assertEquals(ledger, RuleLedgerCodec.decode(RuleLedgerCodec.encode(ledger)))
         assertEquals("uid", RuleLedgerCodec.decode("v1\nr|dWlk|true|MUST_ATTEND|").rules.single().sourceUid)
-        assertEquals(RuleLedger(), RuleLedgerCodec.decode("not-a-ledger"))
+        assertEquals(null, RuleLedgerCodec.decodeOrNull("not-a-ledger"))
     }
 
     private fun occurrence(start: String) = SourceCalendarOccurrence("synthetic-a", start, "合成课程", Instant.parse(start), Instant.parse(start).plusSeconds(3600), false)
