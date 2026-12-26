@@ -926,7 +926,7 @@
     <string name="msg_0924" formatted="false">"Live class notifications"</string>
     <string name="msg_0925" formatted="false">"Reminder before class and remaining time in the status bar"</string>
     <string name="msg_0926" formatted="false">"Turn on live class notifications"</string>
-    <string name="msg_0927" formatted="false">"Reminds you before must-attend classes, shows the remaining time during class and disappears afterwards. Uses Android 16 “Live Updates”: standard Android shows them as a status bar chip; whether HONOR’s Dynamic Capsule shows them depends on the system. Reminders use inexact alarms and appear up to 10 minutes earlier than set."</string>
+    <string name="msg_0927" formatted="false">"Get a reminder before green classes and see time remaining during class. Android can delay alerts. After a restart or app update the next alert is recalculated. Live display depends on the device."</string>
     <string name="msg_0928" formatted="false">"Lead time"</string>
     <string name="msg_0929" formatted="false">"{0} min"</string>
     <string name="msg_0930" formatted="false">"Also for “choose to attend” classes"</string>
@@ -938,7 +938,7 @@
     <string name="msg_0936" formatted="false">"Live classes"</string>
     <string name="msg_0937" formatted="false">"The system allows Live Updates"</string>
     <string name="msg_0938" formatted="false">"The system does not allow Live Updates; a regular ongoing notification is shown"</string>
-    <string name="msg_0939" formatted="false">"Notification permission is needed for live class notifications"</string>
+    <string name="msg_0939" formatted="false">"Notifications are blocked for the app or the class channel. Live alerts are paused."</string>
     <string name="msg_0940" formatted="false">"{0}: {1}"</string>
     <string name="msg_0941" formatted="false">"+{0} more courses"</string>
     <string name="msg_0942" formatted="false">"Show course short names (full name if none)"</string>
@@ -1052,4 +1052,6 @@
     <string name="msg_1050" formatted="false">"Compared {0} to {1} · {2} affected events"</string>
     <string name="msg_1051" formatted="false">"Check requested. The system will run it when online."</string>
     <string name="msg_1052" formatted="false">"Check could not be scheduled. Try again."</string>
+    <string name="msg_1053" formatted="false">"Request notification permission"</string>
+    <string name="msg_1054" formatted="false">"Live settings could not be read or saved. The previous data is kept. Retry before using alerts."</string>
 </resources>

@@ -49,6 +49,18 @@ class ClassLivePagesTest {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    @Test fun missingPermissionHasASeparateActionAndDoesNotTriggerARequest() {
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val state = CalendarControlState().also { it.open(AppScreen.CLASS_LIVE) }
+        composeRule.setContent { CalendarControlSurface(state) }
+        composeRule.onNodeWithTag("class-live-enabled").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("class-live-permission").assertExists()
+        composeRule.onNodeWithTag("class-live-request").assertExists()
+        assertTrue(ClassLiveSettingsStore(app).load().enabled)
+        assertTrue(!com.tequila.tumcalendarcontrol.notify.ClassLiveNotifier.canPost(app))
+    }
+
     @Test fun `设置进入课程实况通知并保存`() {
         val state = CalendarControlState().also { it.themeMode = ThemeMode.LIGHT; it.lightPaletteStyle = LightPaletteStyle.WARM_WHITE; it.open(AppScreen.SETTINGS) }
         composeRule.setContent { CalendarControlSurface(state) }

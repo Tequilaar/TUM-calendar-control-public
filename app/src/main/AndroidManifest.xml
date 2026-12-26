@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Bereits im zusammengeführten Manifest vorhanden. Nach Neustart nur aktivierte Live-Hinweise neu planen. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Android 16 „Live-Updates“: Live-Kursbenachrichtigung als Statusleisten-Chip (vom Nutzer genehmigt, 2026-10-24). -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <application
@@ -170,11 +172,13 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/tomorrow_widget_info" />
         </receiver>
-        <!-- Live-Kursbenachrichtigung: eigener Wecker sowie Zeit-/Zeitzonen-/Sprachwechsel; nicht exportiert. -->
+        <!-- Live-Kursbenachrichtigung nach Neustart, Update, Zeit-, Zonen- oder Sprachwechsel. -->
         <receiver
             android:name=".notify.ClassLiveReceiver"
             android:exported="false">
             <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.LOCALE_CHANGED" />

@@ -22,26 +22,57 @@ import java.time.ZoneId
 object ClassLiveScheduler {
     internal const val ACTION_REFRESH = "com.tequila.tumcalendarcontrol.notify.CLASS_LIVE_REFRESH"
 
-    /** Aufruf nach Einstellungsänderung, beim Verlassen der App, durch den Wecker und bei Zeit-/Zeitzonenwechsel. */
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /** Bei wiederhergestelltem Prozess immer aktuelle Daten verwenden. Kein Wecker enthält Kursdaten. */
+    internal fun requestRefresh(context: Context, finished: () -> Unit = {}) {
+        val app = context.applicationContext
+        worker.execute {
+            try {
+                refresh(app)
+            } finally {
+                finished()
+            }
+        }
+    }
+
+    /** Auch nach Programmstart, Neustart, Update und Änderungen der Kalenderzuordnungen. */
     fun refresh(context: Context, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()) {
         refreshBound(context, now, zone) { PrivateSyncConfigurationStore(context.applicationContext).load() }
     }
 
     /** Nur aktuell gebundene Ziele zulassen. Fehlende Konfiguration darf keine fremde Anzeige freigeben. */
+    @Synchronized
     internal fun refreshBound(context: Context, now: Instant, zone: ZoneId, configuration: () -> PrivateSyncConfiguration) {
         val app = context.applicationContext
-        val settings = ClassLiveSettingsStore(app).load()
-        val events = if (settings.enabled) ConfirmedSchedule.read(app, configuration).events else emptyList()
+        val settings = ClassLiveSettingsStore(app).read().value
+        val inactive = LivePlan(null, null, false)
+        if (settings?.enabled != true || !runCatching { ClassLiveNotifier.canPost(app) }.getOrDefault(false)) {
+            ClassLiveNotifier.cancel(app)
+            schedule(app, inactive)
+            return
+        }
+        val events = ConfirmedSchedule.read(app, configuration).events
         val plan = ClassLivePlanner.plan(events, settings, now)
         val current = plan.current
-        if (current == null) ClassLiveNotifier.cancel(app)
-        else ClassLiveNotifier.show(app, current, CourseShortNames.resolve(CourseShortNames(app).load(), events)[current.event.courseId] ?: current.event.title, now, zone)
-        schedule(app, plan)
+        try {
+            if (current == null) ClassLiveNotifier.cancel(app)
+            else {
+                val names = runCatching { CourseShortNames(app).load() }.getOrDefault(emptyMap())
+                val name = CourseShortNames.resolve(names, events)[current.event.courseId] ?: current.event.title
+                ClassLiveNotifier.show(app, current, name, now, zone)
+            }
+            schedule(app, if (ClassLiveNotifier.canPost(app)) plan else inactive)
+        } catch (_: SecurityException) {
+            // Zwischen Prüfung und Zustellung können Rechte entzogen werden.
+            ClassLiveNotifier.cancel(app)
+            schedule(app, inactive)
+        }
     }
 
     /**
-     * Ungenaues Fenster (Android dehnt kürzere Fenster ohnehin auf etwa 10 Minuten): Hinweisbeginn im Fenster davor, damit
-     * er nie zu spät kommt; Beginn/Ende im Fenster danach. Ohne nächsten Zeitpunkt wird der Wecker gelöscht.
+     * Ungenaues Fenster (Android dehnt kürzere Fenster ohnehin auf etwa 10 Minuten): Hinweisbeginn im Fenster davor, Beginn und
+     * Ende im Fenster danach. Das System darf verzögern. Gleicher PendingIntent ersetzt den vorherigen Wecker.
      */
     private fun schedule(context: Context, plan: LivePlan) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return

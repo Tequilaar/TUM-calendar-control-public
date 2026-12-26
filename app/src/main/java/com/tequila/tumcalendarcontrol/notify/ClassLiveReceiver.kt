@@ -1,5 +1,5 @@
 /*
- * Aufgabe: Empfänger für den Wecker der Live-Kursbenachrichtigung sowie Zeit-/Zeitzonen-/Sprachwechsel.
+ * Aufgabe: Empfänger für den Wecker der Live-Kursbenachrichtigung sowie Neustart, Update und Zeit-/Zeitzonen-/Sprachwechsel.
  * Ein-/Ausgabe: Broadcast -> ClassLiveScheduler.refresh.
  * Nebenwirkungen: Nur über ClassLiveScheduler (Benachrichtigung, Wecker); nicht exportiert (nur eigene und Systemaufrufe).
  * Nicht zuständig: Planung oder Inhalt der Benachrichtigung.
@@ -12,9 +12,14 @@ import android.content.Intent
 
 class ClassLiveReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            ClassLiveScheduler.ACTION_REFRESH, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_LOCALE_CHANGED ->
-                ClassLiveScheduler.refresh(context)
-        }
+        if (!handles(intent.action)) return
+        val pending = goAsync()
+        ClassLiveScheduler.requestRefresh(context) { pending?.finish() }
+    }
+
+    internal fun handles(action: String?): Boolean = when (action) {
+        ClassLiveScheduler.ACTION_REFRESH, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+        Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_LOCALE_CHANGED -> true
+        else -> false
     }
 }

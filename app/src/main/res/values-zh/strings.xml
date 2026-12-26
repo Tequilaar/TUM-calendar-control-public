@@ -926,7 +926,7 @@
     <string name="msg_0924" formatted="false">"课程实况通知"</string>
     <string name="msg_0925" formatted="false">"上课前提醒，上课时在状态栏显示剩余时间"</string>
     <string name="msg_0926" formatted="false">"开启课程实况通知"</string>
-    <string name="msg_0927" formatted="false">"必去课程开课前提醒，上课时显示剩余时间，下课后自动消失。使用 Android 16 的“实况更新”：标准系统会显示在状态栏胶囊里；荣耀灵动胶囊是否显示以系统为准。提醒用非精确闹钟，会在设定时间前 0–10 分钟内出现。"</string>
+    <string name="msg_0927" formatted="false">"绿色课程开始前提醒，上课时显示剩余时间。系统可能延迟通知，重启或应用更新后会重新安排下一次提醒。实况显示以设备支持为准。"</string>
     <string name="msg_0928" formatted="false">"提前时间"</string>
     <string name="msg_0929" formatted="false">"{0} 分钟"</string>
     <string name="msg_0930" formatted="false">"也包括“选择出席”的课"</string>
@@ -938,7 +938,7 @@
     <string name="msg_0936" formatted="false">"课程实况"</string>
     <string name="msg_0937" formatted="false">"系统允许实况更新"</string>
     <string name="msg_0938" formatted="false">"系统未允许实况更新，将显示为普通的常驻通知"</string>
-    <string name="msg_0939" formatted="false">"需要通知权限才能显示课程实况通知"</string>
+    <string name="msg_0939" formatted="false">"应用通知权限或课程通知频道已关闭，课程实况提醒已暂停。"</string>
     <string name="msg_0940" formatted="false">"{0}：{1}"</string>
     <string name="msg_0941" formatted="false">"另有 {0} 门课"</string>
     <string name="msg_0942" formatted="false">"显示课程简写（没有简写时显示全名）"</string>
@@ -1052,4 +1052,6 @@
     <string name="msg_1050" formatted="false">"共同区间 {0} 至 {1} · 受影响 {2} 个课次"</string>
     <string name="msg_1051" formatted="false">"已请求检查，系统将在有网络时安排执行。"</string>
     <string name="msg_1052" formatted="false">"未能安排检查，请重试。"</string>
+    <string name="msg_1053" formatted="false">"申请通知权限"</string>
+    <string name="msg_1054" formatted="false">"无法读取或保存实况设置，已保留原数据。请重试。"</string>
 </resources>

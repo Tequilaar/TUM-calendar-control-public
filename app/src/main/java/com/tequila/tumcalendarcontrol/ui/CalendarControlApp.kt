@@ -354,7 +354,10 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
                         state.feedback = message(218)
                     }
                     // Widgets zeigen geschriebene Termine: nach gespeicherter Ausgabe/Bereinigung neu zeichnen.
-                    if (!it.result.reviewOnly) ScheduleWidgets.refreshAll(context)
+                    if (!it.result.reviewOnly) {
+                        com.tequila.tumcalendarcontrol.notify.ClassLiveScheduler.requestRefresh(context)
+                        ScheduleWidgets.refreshAll(context)
+                    }
                     if (it.requiresGoogleReauthorization && !googleToken.isNullOrBlank()) {
                         state.invalidateGoogleAuthorizationAfterUnauthorized()
                         googleAuthorizationCoordinator.clearRejectedAccessToken(googleToken) { cleared ->
@@ -364,7 +367,11 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
                         }
                     }
                 }
-                    .onFailure { state.failManagedOperation(token, message(220)) }
+                    .onFailure {
+                        state.failManagedOperation(token, message(220))
+                        com.tequila.tumcalendarcontrol.notify.ClassLiveScheduler.requestRefresh(context)
+                        ScheduleWidgets.refreshAll(context)
+                    }
             }
         }.start()
     }

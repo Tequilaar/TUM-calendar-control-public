@@ -926,7 +926,7 @@
     <string name="msg_0924" formatted="false">"Live-Kursbenachrichtigung"</string>
     <string name="msg_0925" formatted="false">"Hinweis vor dem Kurs, Restzeit in der Statusleiste"</string>
     <string name="msg_0926" formatted="false">"Live-Kursbenachrichtigung einschalten"</string>
-    <string name="msg_0927" formatted="false">"Erinnert vor Pflichtkursen, zeigt während des Kurses die Restzeit und verschwindet danach. Nutzt „Live-Updates“ von Android 16: Standard-Android zeigt sie als Chip in der Statusleiste; ob die HONOR-Kapsel sie zeigt, hängt vom System ab. Ungenaue Wecker: der Hinweis erscheint bis zu 10 Minuten früher als eingestellt."</string>
+    <string name="msg_0927" formatted="false">"Hinweise vor grünen Terminen und Restzeit im Kurs. Android kann Hinweise verzögern. Nach Neustart oder App-Update wird der nächste Hinweis neu geplant. Die Live-Anzeige hängt vom Gerät ab."</string>
     <string name="msg_0928" formatted="false">"Vorlauf"</string>
     <string name="msg_0929" formatted="false">"{0} Min."</string>
     <string name="msg_0930" formatted="false">"Auch für frei gewählte Kurse"</string>
@@ -938,7 +938,7 @@
     <string name="msg_0936" formatted="false">"Live-Kurse"</string>
     <string name="msg_0937" formatted="false">"Das System erlaubt Live-Updates"</string>
     <string name="msg_0938" formatted="false">"Das System erlaubt keine Live-Updates; es erscheint eine normale dauerhafte Benachrichtigung"</string>
-    <string name="msg_0939" formatted="false">"Für die Live-Kursbenachrichtigung ist die Benachrichtigungsberechtigung nötig"</string>
+    <string name="msg_0939" formatted="false">"App- oder Kanalbenachrichtigungen sind gesperrt. Live-Hinweise pausieren."</string>
     <string name="msg_0940" formatted="false">"{0}: {1}"</string>
     <string name="msg_0941" formatted="false">"+{0} weitere Kurse"</string>
     <string name="msg_0942" formatted="false">"Kurznamen anzeigen (sonst voller Name)"</string>
@@ -1052,4 +1052,6 @@
     <string name="msg_1050" formatted="false">"Verglichen von {0} bis {1} · {2} betroffene Termine"</string>
     <string name="msg_1051" formatted="false">"Prüfung angefordert. Das System startet sie bei Netzverbindung."</string>
     <string name="msg_1052" formatted="false">"Planung fehlgeschlagen. Bitte erneut versuchen."</string>
+    <string name="msg_1053" formatted="false">"Benachrichtigungen erlauben"</string>
+    <string name="msg_1054" formatted="false">"Live-Einstellungen konnten nicht gelesen oder gespeichert werden. Die Daten bleiben erhalten. Bitte erneut versuchen."</string>
 </resources>

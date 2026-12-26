@@ -3,7 +3,7 @@
  * Ein-/Ausgabe: Android-Lebenszyklus -> interaktive lokale Compose-Oberfläche.
  * Nebenwirkungen: Android-Oberfläche starten, höchste Bildwiederholrate anfordern; bestätigte Operationen an CalendarControlApp delegieren;
  *   Einstiegsziele aus Hinweisen/Widgets/Verknüpfungen (nur Navigation) weiterreichen; Verknüpfungen beim Start
- *   veröffentlichen; Widgets und Live-Kursbenachrichtigung beim Verlassen aktualisieren.
+ *   veröffentlichen; Widgets beim Verlassen und Live-Hinweise auch beim Zurückkehren aktualisieren.
  * Nicht zuständig: Persistenz, Netzwerk-, Konto-, iCal- oder Calendar-Provider-Zugriffe.
  */
 package com.tequila.tumcalendarcontrol
@@ -57,11 +57,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         ScheduleWidgets.refreshAll(this)
-        ClassLiveScheduler.refresh(this)
+        ClassLiveScheduler.requestRefresh(this)
     }
 
     override fun onResume() {
         super.onResume()
+        ClassLiveScheduler.requestRefresh(this)
         requestHighestRefreshRate()
     }
 

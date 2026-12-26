@@ -61,8 +61,15 @@ object ClassLiveNotifier {
         return (Duration.between(state.event.startsAt, now).toMillis() * 100 / total).toInt().coerceIn(0, 100)
     }
 
-    fun canPost(context: Context): Boolean =
+    fun hasPermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /** Auch App-Sperre und abgeschalteten Kanal beachten, nicht nur das Laufzeitrecht. */
+    fun canPost(context: Context): Boolean {
+        if (!hasPermission(context)) return false
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
 
     /**
      * Live-Updates anfragbar: setRequestPromotedOngoing und die Berechtigung gibt es erst ab Android 16 QPR2 (API 36.1);

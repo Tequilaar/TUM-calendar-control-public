@@ -112,7 +112,7 @@ class ClassLiveTest {
         assertEquals("下一节 10:15：SVS", posted.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(posted.flags and Notification.FLAG_ONGOING_EVENT != 0)
         val alarm = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.single()
-        assertEquals(at(10, 15).toEpochMilli(), alarm.triggerAtTime)
+        assertEquals(at(10, 15).toEpochMilli(), alarm.triggerAtMs)
         // Ausschalten entfernt Benachrichtigung und Wecker.
         ClassLiveSettingsStore(app).save(on.copy(enabled = false))
         ClassLiveScheduler.refresh(app, now, zone)
@@ -121,6 +121,108 @@ class ClassLiveTest {
     }
 
     /** Live-Update-Anfrage erst ab API 36.1 (Android 16 QPR2); 36.0 und älter nur normale dauerhafte Benachrichtigung. */
+    @Test fun bootUpgradeAndTimeBroadcastsShareTheSameSingleAlarmAndNotification() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val receiver = ClassLiveReceiver()
+        val manager = shadowOf(app.getSystemService(AlarmManager::class.java))
+        val notifications = shadowOf(app.getSystemService(NotificationManager::class.java))
+        val config = com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration(localCalendarId = "l")
+        val key = ManagedEventIdentity("syn", "slot")
+        val ledger = RuleLedgerPreferences(app)
+        fun save(start: Instant) {
+            val event = DesiredCalendarEvent(key, "synthetic", start, start.plusSeconds(3600), AttendanceState.MUST_ATTEND)
+            assertTrue(ledger.save(RuleLedger(mappings = listOf(StoredEventMapping(OutputTarget.LOCAL_CALENDAR,
+                key, "e", "f", "l", event)))))
+        }
+        fun refresh(zoneId: ZoneId = zone) = ClassLiveScheduler.refreshBound(app, now, zoneId) { config }
+        save(at(10, 15))
+        var reads = 0
+        ClassLiveScheduler.refreshBound(app, now, zone) { reads++; config }
+        assertEquals(0, reads)
+        assertTrue(manager.scheduledAlarms.isEmpty())
+        assertFalse(receiver.handles("other"))
+        assertTrue(ClassLiveSettingsStore(app).save(on))
+        for (action in listOf(android.content.Intent.ACTION_BOOT_COMPLETED, android.content.Intent.ACTION_MY_PACKAGE_REPLACED,
+                android.content.Intent.ACTION_TIME_CHANGED, android.content.Intent.ACTION_TIMEZONE_CHANGED,
+                android.content.Intent.ACTION_LOCALE_CHANGED, ClassLiveScheduler.ACTION_REFRESH)) {
+            assertTrue(receiver.handles(action))
+            refresh(if (action == android.content.Intent.ACTION_TIMEZONE_CHANGED) ZoneId.of("UTC") else zone)
+            assertEquals(at(10, 15).toEpochMilli(), manager.scheduledAlarms.single().triggerAtMs)
+            assertEquals(1, notifications.allNotifications.size)
+        }
+        // Eine Verschiebung löscht den veralteten Hinweis. Nur der neue nächste Wecker bleibt.
+        save(at(14))
+        refresh()
+        refresh()
+        assertTrue(notifications.allNotifications.isEmpty())
+        assertEquals(at(13, 35).toEpochMilli(), manager.scheduledAlarms.single().triggerAtMs)
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        ClassLiveScheduler.refreshBound(app, now, zone) { reads++; config }
+        assertEquals(0, reads)
+        assertTrue(manager.scheduledAlarms.isEmpty())
+        assertTrue(notifications.allNotifications.isEmpty())
+        assertTrue(ClassLiveSettingsStore(app).load().enabled)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        refresh()
+        assertEquals(1, manager.scheduledAlarms.size)
+        assertTrue(ClassLiveSettingsStore(app).save(on.copy(enabled = false)))
+        refresh()
+        assertTrue(manager.scheduledAlarms.isEmpty())
+    }
+
+    @Test fun aBlockedChannelAndInvalidPreferencesCannotScheduleOrResetData() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(android.app.NotificationChannel("tum_class_live", "Fixture", NotificationManager.IMPORTANCE_NONE))
+        assertFalse(ClassLiveNotifier.canPost(app))
+        val store = ClassLiveSettingsStore(app)
+        assertTrue(store.save(on))
+        var reads = 0
+        fun refresh() = ClassLiveScheduler.refreshBound(app, now, zone) {
+            reads++
+            com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration()
+        }
+        refresh()
+        val raw = app.getSharedPreferences("class_live", 0)
+        raw.edit().putString("future", "v2").commit()
+        val original = raw.all.toMap()
+        assertEquals(com.tequila.tumcalendarcontrol.sync.StorageStatus.UNSUPPORTED, store.read().status)
+        assertFalse(store.save(on.copy(enabled = false)))
+        refresh()
+        assertEquals(original, raw.all)
+        assertEquals(0, reads)
+        assertTrue(shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.isEmpty())
+    }
+
+    @Test fun absentOrDamagedLiveSettingsNeverBecomeAnImplicitOptIn() {
+        val store = ClassLiveSettingsStore(app)
+        assertEquals(com.tequila.tumcalendarcontrol.sync.StorageStatus.ABSENT, store.read().status)
+        val raw = app.getSharedPreferences("class_live", 0)
+        raw.edit().putBoolean("enabled", true).commit()
+        assertEquals(com.tequila.tumcalendarcontrol.sync.StorageStatus.DAMAGED, store.read().status)
+        assertFalse(store.save(on))
+        assertEquals(setOf("enabled"), raw.all.keys)
+    }
+
+    @Test fun conflictingOrPendingTimeDoesNotLeadToAnAlert() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        ClassLiveSettingsStore(app).save(on)
+        val identity = ManagedEventIdentity("syn", "slot")
+        val local = DesiredCalendarEvent(identity, "Synthetic", at(10, 15), at(11), AttendanceState.MUST_ATTEND)
+        val rows = listOf(
+            StoredEventMapping(OutputTarget.LOCAL_CALENDAR, identity, "e", "old", "l", local),
+            StoredEventMapping(OutputTarget.GOOGLE_CALENDAR, identity, "f", "new", "g", local.copy(startsAt = at(10, 20))),
+        )
+        for (versions in listOf(rows, rows.reversed())) {
+            RuleLedgerPreferences(app).save(RuleLedger(mappings = versions))
+            ClassLiveScheduler.refreshBound(app, now, zone) {
+                com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration(localCalendarId = "l", googleCalendarId = "g")
+            }
+            assertTrue(shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.isEmpty())
+            assertTrue(shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
+        }
+    }
+
     @Test fun `Live-Update erst ab 36_1`() {
         assertFalse(ClassLiveNotifier.promotionAvailable(35) { 3500000 })
         assertFalse(ClassLiveNotifier.promotionAvailable(36) { android.os.Build.VERSION_CODES_FULL.BAKLAVA })

@@ -1,6 +1,6 @@
 /*
- * Aufgabe: Einstellungsseite der Live-Kursbenachrichtigung: Erklärung, Schalter (fragt bei Bedarf die
- *   Benachrichtigungsberechtigung an), Stand der Live-Updates im System, Vorlauf, „auch blaue Kurse“ und
+ * Aufgabe: Einstellungsseite der Live-Kursbenachrichtigung: Erklärung, Schalter, separate Rechteanfrage,
+ *   Stand der Live-Updates im System, Vorlauf, „auch blaue Kurse“ und
  *   Testbenachrichtigung mit Anzeige, ob das System sie hochgestuft hat.
  * Ein-/Ausgabe: ClassLiveSettingsStore -> Bedienelemente; Änderungen -> speichern und ClassLiveScheduler.refresh.
  * Nebenwirkungen: Nur private Einstellungen, Systemdialog der Benachrichtigungsberechtigung, Neuplanung von
@@ -43,35 +43,56 @@ private val LiveInset = Modifier.padding(horizontal = 4.dp)
 fun ClassLiveScreen() {
     val context = LocalContext.current
     val store = remember(context) { ClassLiveSettingsStore(context) }
-    var settings by remember { mutableStateOf(store.load()) }
+    var saved by remember(store) { mutableStateOf(store.read().value) }
+    val settings = saved
+    if (settings == null) {
+        DesignPage(contentTag = "class-live-content") {
+            DesignText(tr(message(1054)), 13, LiveInset, color = LocalDesignColors.current.danger)
+            DesignPillButton(tr(message(958)), Modifier.testTag("class-live-retry"), primary = false) {
+                saved = store.read().value
+                ClassLiveScheduler.requestRefresh(context)
+            }
+        }
+        return
+    }
     var permissionMissing by remember { mutableStateOf(!ClassLiveNotifier.canPost(context)) }
+    androidx.compose.runtime.DisposableEffect(context) {
+        val owner = context as? androidx.lifecycle.LifecycleOwner
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) permissionMissing = !ClassLiveNotifier.canPost(context)
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
     var testSent by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<Boolean?>(null) }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        permissionMissing = !granted
-        ClassLiveScheduler.refresh(context)
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permissionMissing = !ClassLiveNotifier.canPost(context)
+        ClassLiveScheduler.requestRefresh(context)
     }
     fun change(next: ClassLiveSettings) {
-        settings = next
-        store.save(next)
-        ClassLiveScheduler.refresh(context)
+        saved = if (store.save(next)) next else null
+        ClassLiveScheduler.requestRefresh(context)
     }
     DesignPage(contentTag = "class-live-content") {
         DesignText(tr(message(927)), 12, LiveInset, muted = true)
         DesignCheck(tr(message(926)), settings.enabled, LiveInset.testTag("class-live-enabled")) { enabled ->
             change(settings.copy(enabled = enabled))
-            // Einschalten ohne Berechtigung: Systemdialog (ab Android 13), sonst bleibt nur der Hinweis.
-            if (enabled && permissionMissing && Build.VERSION.SDK_INT >= 33) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         if (settings.enabled && remember(context, settings.enabled) {
                 com.tequila.tumcalendarcontrol.widget.ConfirmedSchedule.read(context).needsReview
             }) {
             DesignText(tr(message(1047)), 12, LiveInset.testTag("class-live-review"), muted = true)
         }
-        if (settings.enabled && permissionMissing) {
+        if (permissionMissing) {
             DesignText(tr(message(939)), 12, LiveInset.testTag("class-live-permission"), color = LocalDesignColors.current.danger)
+            if (Build.VERSION.SDK_INT >= 33 && !ClassLiveNotifier.hasPermission(context)) {
+                DesignPillButton(tr(message(1053)), Modifier.testTag("class-live-request"), primary = false) {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
         }
-        if (settings.enabled) {
+        if (settings.enabled && !permissionMissing) {
             DesignText(tr(message(if (ClassLiveNotifier.canPromote(context)) 937 else 938)), 12, LiveInset.testTag("class-live-promotion"), muted = true)
         }
         DesignSection(tr(message(928)), LiveInset)
@@ -82,15 +103,13 @@ fun ClassLiveScreen() {
 
         // Testbenachrichtigung: zeigt auf dem Gerät sofort, ob das System sie als Live-Update hochstuft.
         DesignPillButton(tr(message(944)), Modifier.testTag("class-live-test"), primary = false) {
-            if (permissionMissing && Build.VERSION.SDK_INT >= 33) {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                return@DesignPillButton
-            }
+            permissionMissing = !ClassLiveNotifier.canPost(context)
+            if (permissionMissing) return@DesignPillButton
             ClassLiveNotifier.showTest(context)
             testResult = ClassLiveNotifier.isPromoted(context)
             testSent = true
         }
-        if (testSent) {
+        if (testSent && !permissionMissing) {
             DesignText(tr(message(if (testResult == true) 945 else 946)), 12, LiveInset.testTag("class-live-test-result"), muted = testResult != true)
             DesignText(tr(message(947)), 11, LiveInset, muted = true)
         }

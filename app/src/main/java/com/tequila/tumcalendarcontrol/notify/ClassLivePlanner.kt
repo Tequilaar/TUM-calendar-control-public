@@ -23,7 +23,7 @@ data class LiveState(val event: WidgetEvent, val phase: LivePhase)
 data class LivePlan(val current: LiveState?, val nextCheck: Instant?, val early: Boolean)
 
 object ClassLivePlanner {
-    /** Ungenaue Wecker liefern innerhalb eines Fensters von bis zu 10 Minuten; so weit darf der Hinweis früher kommen. */
+    /** Frühester Hinweis zehn Minuten vor dem Vorlauf. Das System darf die Auslieferung verzögern. */
     val EARLY_TOLERANCE: Duration = Duration.ofMinutes(10)
 
     fun plan(events: List<WidgetEvent>, settings: ClassLiveSettings, now: Instant): LivePlan {
@@ -31,7 +31,7 @@ object ClassLivePlanner {
         val lead = Duration.ofMinutes(settings.leadMinutes.toLong())
         val eligible = events
             .filter { it.state == AttendanceState.MUST_ATTEND || (settings.includeChooseToAttend && it.state == AttendanceState.CHOOSE_TO_ATTEND) }
-            .sortedBy(WidgetEvent::startsAt)
+            .sortedWith(compareBy(WidgetEvent::startsAt, WidgetEvent::key))
         val running = eligible.firstOrNull { it.startsAt <= now && now < it.endsAt }
         // Bevorstehend: innerhalb von Vorlauf plus Toleranz (ein früh ausgelöster Wecker zeigt den Hinweis schon).
         val upcoming = eligible.firstOrNull { it.startsAt > now && !it.startsAt.minus(lead).minus(EARLY_TOLERANCE).isAfter(now) }
