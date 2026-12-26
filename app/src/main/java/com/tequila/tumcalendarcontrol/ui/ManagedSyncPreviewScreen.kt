@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tequila.tumcalendarcontrol.sync.OutputTarget
+import com.tequila.tumcalendarcontrol.sync.impact
 import com.tequila.tumcalendarcontrol.sync.needsIdentityReview
 import com.tequila.tumcalendarcontrol.sync.DesiredCalendarEvent
 import com.tequila.tumcalendarcontrol.sync.ManagedEventIdentity
@@ -70,10 +71,12 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
     val running = state.managedSyncInProgress && writing.active
     val reported = writing.progress
     val label = when {
-        !state.managedSyncInProgress && preview.needsIdentityReview(state.currentWriteTargets) -> message(1012)
+        !state.managedSyncInProgress && preview.needsIdentityReview(state.currentWriteTargets) ->
+            if (state.calendarReminderMinutes == null) message(1012) else message(1032)
+        !state.managedSyncInProgress && preview.targetChanges.values.flatten().any { it.reminders?.risk == true } -> message(1039)
         !state.managedSyncInProgress -> if (preview.createTargets.isEmpty() || !state.canResume(state.currentWriteTargets)) message(426) else message(976)
         writing.stopping -> message(783)
-        preview.needsIdentityReview(state.currentManagedTargets()) -> message(1017)
+        preview.needsIdentityReview(state.currentManagedTargets()) -> if (state.calendarReminderMinutes == null) message(1017) else message(1034)
         reported != null -> message(781, reported.done, reported.total, reported.target.outputLabel())
         else -> message(304)
     }
@@ -133,11 +136,14 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
         preview.targetChanges.toSortedMap(compareBy(OutputTarget::name)).forEach { (target, changes) ->
             DesignFrostCard(Modifier.testTag("write-target-card-${target.name}")) {
                 DesignText(tr(target.outputLabel()), 17, serif = true)
+                val review = preview.impact(target)
+                if (!running) DesignText(tr(message(1035, review.calendars, review.conflicts, review.unchecked)), 12,
+                    Modifier.testTag("write-impact-${target.name}"), muted = true)
                 if (target in preview.recoveryTargets) {
                     DesignText(tr(message(974)), 13, color = LocalDesignColors.current.danger)
                 } else {
-                    if (!running) DesignText(tr(if (target in preview.observedTargets) message(973) else message(972)), 12, muted = true)
-                    if (!running && preview.needsIdentityReview(setOf(target))) {
+                    if (!running && target !in preview.createTargets) DesignText(tr(if (target in preview.observedTargets) message(973) else message(972)), 12, muted = true)
+                    if (!running && preview.needsIdentityReview(setOf(target)) && preview.candidates.any { it.legacySingle }) {
                         DesignText(tr(message(1014, preview.candidates.count { it.legacySingle })), 13,
                             Modifier.testTag("legacy-review-required"))
                     }
@@ -152,6 +158,20 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
                         tr(message(970)) to changes.count { it.type == SyncChangeType.UPDATE }.toString(),
                         tr(message(971)) to changes.count { it.type == SyncChangeType.KEEP }.toString(),
                     )
+                    if (!running && state.calendarReminderMinutes == null) DesignText(tr(message(1044)), 12, muted = true)
+                    if (!running && state.calendarReminderMinutes != null) {
+                        val label = when (val minutes = state.calendarReminderMinutes) {
+                            com.tequila.tumcalendarcontrol.sync.NO_REMINDER -> message(1030)
+                            com.tequila.tumcalendarcontrol.sync.RESTORE_DEFAULT -> message(1031)
+                            else -> message(1045, checkNotNull(minutes))
+                        }
+                        DesignText(tr(label), 13)
+                        DesignText(tr(review.reminders?.let { message(1036, it) } ?: message(1037)), 12,
+                            Modifier.testTag("write-reminders-${target.name}"), muted = true)
+                        if (review.risk > 0) DesignText(tr(message(1038, review.risk)), 13,
+                            Modifier.testTag("write-reminder-risk-${target.name}"), color = LocalDesignColors.current.danger)
+                        if (review.conflicts > 0) DesignText(tr(message(1042)), 13, color = LocalDesignColors.current.danger)
+                    }
                     DesignText(tr(message(988, counts.occurrences, counts.manual)), 12, muted = true)
                 }
             }
@@ -167,7 +187,7 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
             val targets = com.tequila.tumcalendarcontrol.i18n.joinMessages(state.readyWriteTargets.map { it.outputLabel() }, "、")
             DesignPillButton(
                 tr(when {
-                    preview.needsIdentityReview(state.readyWriteTargets) -> message(1013, targets)
+                    preview.needsIdentityReview(state.readyWriteTargets) -> if (state.calendarReminderMinutes == null) message(1013, targets) else message(1033, targets)
                     state.readyWriteTargets.any { it in preview.createTargets } -> message(977, targets)
                     else -> message(425, targets)
                 }),

@@ -20,6 +20,22 @@ data class ManagedSyncPreview(
     internal val calendarIds: Map<OutputTarget, String> = emptyMap(),
 )
 
+/** Erinnerungen sind eine Teilmenge, keine zusätzlichen Termine. Ohne Inventur bleibt die Zahl offen. */
+internal data class TargetImpact(val calendars: Int, val conflicts: Int, val unchecked: Int, val reminders: Int?, val risk: Int)
+
+internal fun ManagedSyncPreview.impact(target: OutputTarget): TargetImpact {
+    val blocked = target in recoveryTargets
+    val known = !blocked && (target in observedTargets || target in createTargets)
+    val rows = targetChanges[target].orEmpty()
+    return TargetImpact(
+        if (target in createTargets) 1 else 0,
+        if (blocked) 1 else rows.count { it.reminders?.conflict == true },
+        if (known) 0 else desiredEventCount,
+        if (known) rows.count { it.reminders?.changed == true } else null,
+        rows.count { it.reminders?.risk == true },
+    )
+}
+
 data class TargetBinding(val calendar: OwnedCalendarRef, val gateway: OwnedCalendarGateway)
 
 data class ManagedSyncResult(
@@ -38,6 +54,7 @@ data class ManagedSyncResult(
     val writeDetailSummary: String get() = joinMessages(targetResults.map { result ->
         val label = if (result.target == OutputTarget.LOCAL_CALENDAR) message(89) else message(90)
         concatenateMessages(message(91, (label), (result.changes.count { it.type == SyncChangeType.CREATE }), (result.changes.count { it.type == SyncChangeType.UPDATE }), (result.changes.count { it.type == SyncChangeType.KEEP }), (result.failedCount)),
+            if (result.changes.any { it.reminders?.changed == true }) message(1041, result.changes.count { it.reminders?.changed == true }) else "",
             if (result.restoredMissingCount > 0) message(92, (result.restoredMissingCount)) else "",
             when {
                 result.skippedCount == 0 -> ""
@@ -81,7 +98,13 @@ class ManagedSyncEngine(
             },
             targetChanges = targets.associateWith { target ->
                 if (mappings.hasConflict(target, configuration)) return@associateWith emptyList()
-                planner.plan(desired, mappings.boundTo(configuration).filter { it.target == target }.map { ManagedEventMapping(it.identity, it.targetEventId, it.fingerprint) })
+                val byIdentity = desired.associateBy { it.identity }
+                val existing = mappings.boundTo(configuration).filter { it.target == target }
+                planner.plan(desired, existing.map { ManagedEventMapping(it.identity, it.targetEventId, it.fingerprint) })
+                    .map { change ->
+                        if (change.type != SyncChangeType.CREATE) change
+                        else change.copy(reminders = byIdentity.getValue(change.identity).newReminders(target))
+                    }
             },
         )
 

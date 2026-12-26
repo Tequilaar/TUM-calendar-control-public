@@ -46,6 +46,7 @@ data class StoredEventMapping(
     val calendarId: String? = null,
     /** Nur private lokale Datenbank für Kurs-/Datumsbereinigung nach Quellenverlust; nicht in Sicherung exportieren. */
     val writtenEvent: DesiredCalendarEvent? = null,
+    val confirmation: OutputConfirmation? = null,
 )
 
 /** Fehler nur als bereinigte Anzeigezusammenfassung; keine Antworten, Konten oder Token. */

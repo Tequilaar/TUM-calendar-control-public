@@ -70,11 +70,14 @@ internal fun SyncConfigurationScreen(state: CalendarControlState) {
         DesignSection(tr(message(951)), TextInset)
         DesignText(tr(message(952)), 12, TextInset, muted = true)
         val reminder = state.calendarReminderMinutes
+        val choices = listOf(null) + CalendarReminderOptions + listOf(
+            com.tequila.tumcalendarcontrol.sync.NO_REMINDER, com.tequila.tumcalendarcontrol.sync.RESTORE_DEFAULT,
+        )
         DesignChips(
-            listOf(tr(message(953))) + CalendarReminderOptions.map { tr(message(929, it)) },
-            CalendarReminderOptions.indexOf(reminder).let { if (it < 0) 0 else it + 1 },
-            Modifier.testTag("connection-reminder"),
-        ) { index -> state.chooseCalendarReminder(if (index == 0) null else CalendarReminderOptions[index - 1]) }
+            listOf(tr(message(953))) + CalendarReminderOptions.map { tr(message(929, it)) } +
+                listOf(tr(message(1030)), tr(message(1031))),
+            choices.indexOf(reminder), Modifier.testTag("connection-reminder"),
+        ) { index -> state.chooseCalendarReminder(choices[index]) }
         validationMessage?.let { DesignText(tr(it), 12, TextInset.testTag("connection-validation"), color = LocalDesignColors.current.danger) }
     }
 }

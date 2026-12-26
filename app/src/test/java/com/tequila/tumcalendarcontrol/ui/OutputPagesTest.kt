@@ -22,6 +22,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.tequila.tumcalendarcontrol.domain.AttendanceState
 import com.tequila.tumcalendarcontrol.i18n.AppLanguage
+import com.tequila.tumcalendarcontrol.sync.RESTORE_DEFAULT
+import com.tequila.tumcalendarcontrol.sync.ReminderInventory
+import com.tequila.tumcalendarcontrol.sync.SyncChangeType
+import com.tequila.tumcalendarcontrol.sync.planReminders
 import com.tequila.tumcalendarcontrol.sync.DesiredCalendarEvent
 import com.tequila.tumcalendarcontrol.sync.GroupAttendanceRule
 import com.tequila.tumcalendarcontrol.sync.ManagedEventIdentity
@@ -108,6 +112,35 @@ class OutputPagesTest {
         // Ohne Rechte schreibt die Hauptaktion nichts, sondern meldet den fehlenden Schritt.
         composeRule.onNodeWithTag("write-confirm").performClick()
         assertFalse(state.managedSyncInProgress)
+    }
+
+    @Test fun previewRequiresAnInventoryAndShowsReminderRiskPerTarget() {
+        val state = state().also {
+            it.updatePrivateSyncConfiguration(PrivateSyncConfiguration(googleCalendarId = "g", localCalendarId = "l"))
+            it.openSourceCourseSelector()
+            it.selectAllSourceOccurrences()
+            it.setSyncDestinationEnabled(SyncDestination.GOOGLE_CALENDAR, true)
+            it.chooseCalendarReminder(RESTORE_DEFAULT)
+            it.prepareCalendarWrite()
+        }
+        render(state)
+        composeRule.onNodeWithTag("write-confirm").assertTextContains("只核对日程和提醒", substring = true)
+        val google = OutputTarget.GOOGLE_CALENDAR
+        composeRule.runOnIdle {
+            val estimate = checkNotNull(state.managedSyncPreview)
+            val rows = estimate.targetChanges.mapValues { (target, entries) ->
+                entries.mapIndexed { index, change ->
+                    val before = if (index == 0) ReminderInventory.single(10) else ReminderInventory(useDefault = true)
+                    change.copy(type = if (index == 0) SyncChangeType.UPDATE else SyncChangeType.KEEP,
+                        reminders = if (target == google) planReminders(google, RESTORE_DEFAULT, before) else null)
+                }
+            }
+            state.managedSyncPreview = estimate.copy(targetChanges = rows, observedTargets = rows.keys)
+        }
+        composeRule.onNodeWithTag("write-reminders-GOOGLE_CALENDAR").assertTextContains("提醒变化 1", substring = true)
+        composeRule.onNodeWithTag("write-reminder-risk-GOOGLE_CALENDAR").assertTextContains("替换 1 条", substring = true)
+        composeRule.onNodeWithTag("write-reminders-LOCAL_CALENDAR").assertTextContains("提醒变化 0", substring = true)
+        composeRule.onNodeWithTag("write-confirm").assertTextContains("确认提醒变化并写入", substring = true)
     }
 
     @Test fun `写入确认 德语与深色`() {

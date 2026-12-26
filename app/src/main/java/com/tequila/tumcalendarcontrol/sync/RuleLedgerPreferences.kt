@@ -44,7 +44,7 @@ class RuleLedgerPreferences(context: Context) {
             if (keys.any { it !in KNOWN_KEYS && !it.startsWith("recovery_v1_") }) {
                 return@storageRead StorageRead.failed(StorageStatus.UNSUPPORTED)
             }
-            if (KEY_DATA !in keys && keys.any { it == V1_COPY || it == PRE_SINGLE_COPY || it.startsWith("recovery_v1_") }) {
+            if (KEY_DATA !in keys && keys.any { it == V1_COPY || it == PRE_SINGLE_COPY || it == PRE_CONFIRMATION_COPY || it.startsWith("recovery_v1_") }) {
                 return@storageRead StorageRead.failed(StorageStatus.DAMAGED)
             }
             val current = RuleLedgerCodec.read(preferences.getString(KEY_DATA, null))
@@ -88,7 +88,7 @@ class RuleLedgerPreferences(context: Context) {
         val merged = ledger.copy(mappings = before.mappings, lastSummary = before.lastSummary)
         val encoded = RuleLedgerCodec.encode(merged)
         if (RuleLedgerCodec.decodeOrNull(encoded) == null) return@synchronized null
-        if (!preserveBeforeSingle(preferences.getString(KEY_DATA, null), encoded)) return@synchronized null
+        if (!preserveBeforeUpgrade(preferences.getString(KEY_DATA, null), encoded)) return@synchronized null
         val ticket = java.util.UUID.randomUUID().toString()
         val prepared = preferences.edit().putString(PENDING, encoded).putString(TICKET, ticket)
         if (!prepared.commit()) return@synchronized null
@@ -127,10 +127,15 @@ class RuleLedgerPreferences(context: Context) {
     }
 
     /** Beim ersten Versionswechsel einmalig die bisherige lesbare Fassung vor dem Austausch sichern. */
-    private fun preserveBeforeSingle(raw: String?, encoded: String): Boolean {
-        if (raw == null || !encoded.startsWith("v3\n") || raw.startsWith("v3\n")) return true
-        if (preferences.contains(PRE_SINGLE_COPY)) return RuleLedgerCodec.decodeOrNull(preferences.getString(PRE_SINGLE_COPY, null)) != null
-        return preferences.edit().putString(PRE_SINGLE_COPY, raw).commit() && preferences.getString(PRE_SINGLE_COPY, null) == raw
+    private fun preserveBeforeUpgrade(raw: String?, encoded: String): Boolean {
+        if (raw == null || raw.substringBefore('\n') == encoded.substringBefore('\n')) return true
+        val key = when (encoded.substringBefore('\n')) {
+            "v4" -> PRE_CONFIRMATION_COPY
+            "v3" -> if (raw.startsWith("v4\n")) return true else PRE_SINGLE_COPY
+            else -> return true
+        }
+        if (preferences.contains(key)) return RuleLedgerCodec.decodeOrNull(preferences.getString(key, null)) != null
+        return preferences.edit().putString(key, raw).commit() && preferences.getString(key, null) == raw
     }
 
     /** Validierung auch im letzten Schreibpfad. Die erste v1-Kopie bleibt bei Wiederholung erhalten. */
@@ -141,7 +146,7 @@ class RuleLedgerPreferences(context: Context) {
         val checked = RuleLedgerCodec.decodeOrNull(encoded) ?: return false
         if (RuleLedgerCodec.encode(checked) != encoded) return false
         if (raw == encoded && !preferences.contains(PENDING)) return true
-        if (!preserveBeforeSingle(raw, encoded)) return false
+        if (!preserveBeforeUpgrade(raw, encoded)) return false
         if (raw?.lineSequence()?.firstOrNull() == "v1" && !preferences.contains(V1_COPY)) {
             if (!preferences.edit().putString(V1_COPY, raw).commit()) return false
         }
@@ -162,7 +167,8 @@ class RuleLedgerPreferences(context: Context) {
         const val KEY_DATA = "serialized_ledger"
         const val V1_COPY = "before_v2"
         const val PRE_SINGLE_COPY = "before_v3"
-        val KNOWN_KEYS = setOf(KEY_DATA, PENDING, TICKET, V1_COPY, PRE_SINGLE_COPY)
+        const val PRE_CONFIRMATION_COPY = "before_v4"
+        val KNOWN_KEYS = setOf(PRE_CONFIRMATION_COPY, KEY_DATA, PENDING, TICKET, V1_COPY, PRE_SINGLE_COPY)
         val LOCK = Any()
     }
 }

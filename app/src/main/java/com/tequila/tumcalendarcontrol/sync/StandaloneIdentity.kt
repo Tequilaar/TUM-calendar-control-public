@@ -65,7 +65,7 @@ internal object StandaloneIdentity {
         check(gateway.findEventIdsByIdentity(calendar, event.identity) == listOf(id))
         control.guard()
         val actual = checkNotNull(gateway.readEvent(calendar, id, event.identity))
-        check(actual.identity == event.identity && planner.run { actual.comparableTo(event).fingerprint() == event.fingerprint() })
+        check(actual.identity == event.identity && planner.run { actual.copy(reminderMinutes = null).fingerprint() == event.copy(reminderMinutes = null).fingerprint() })
         control.guard()
         check(gateway.findEventIdsByIdentity(calendar, event.identity.copy(instanceKey = SINGLE_KEY)).isEmpty())
     }

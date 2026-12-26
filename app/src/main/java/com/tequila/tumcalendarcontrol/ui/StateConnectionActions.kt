@@ -66,9 +66,9 @@ fun CalendarControlState.updatePrivateSyncConfiguration(configuration: PrivateSy
     invalidateWritePreview()
 }
 
-/** Erinnerung beim Schreiben ändern (null = „keine“); bestehende Schreibvorschau verfällt, geschrieben wird erst nach Bestätigung. */
+/** Erinnerung beim Schreiben ändern (null = unverändert); bestehende Schreibvorschau verfällt, geschrieben wird erst nach Bestätigung. */
 fun CalendarControlState.chooseCalendarReminder(chosen: Int?) {
-    val next = com.tequila.tumcalendarcontrol.sync.CalendarReminderPreferences.next(calendarReminderMinutes, chosen)
+    val next = com.tequila.tumcalendarcontrol.sync.ReminderPolicy(chosen).minutes
     if (next == calendarReminderMinutes) return
     calendarReminderMinutes = next
     invalidateWritePreview()

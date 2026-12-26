@@ -1,34 +1,70 @@
 /*
- * Aufgabe: Einstellung „Erinnerung beim Schreiben“ privat speichern: nie verwaltet (null), verwaltet ohne Erinnerung
- *   (NO_REMINDER, nach dem Ausschalten) oder Minuten vor Beginn für grüne Termine.
- * Ein-/Ausgabe: Int? <-> app-private SharedPreferences „calendar_reminders“.
- * Nebenwirkungen: Nur diese privaten Präferenzen; keine Kalenderzugriffe.
- * Nicht zuständig: Schreiben der Erinnerungen (Gateways) oder Auswahl im Zustand.
+ * Aufgabe: Versionierte Erinnerungswahl lesen und nur bei einer Änderung sichern.
+ * Ein-/Ausgabe: Private Auswahl oder Altwert -> geprüfte Strategie.
+ * Nebenwirkungen: App-private Präferenzen, kein Kalenderzugriff.
+ * Nicht zuständig: Zielprüfung und Vergabe von Erinnerungsrechten.
  */
 package com.tequila.tumcalendarcontrol.sync
 
 import android.content.Context
 
-/** Wählbare Vorlaufzeiten der Kalendererinnerung in Minuten. */
 val CalendarReminderOptions = listOf(10, 15, 30)
+const val RESTORE_DEFAULT = -2
 
-class CalendarReminderPreferences(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+enum class ReminderMode { UNMANAGED, MANAGE, DISABLE, DEFAULT }
 
-    fun load(): Int? = if (!preferences.contains(KEY_MINUTES)) null else preferences.getInt(KEY_MINUTES, NO_REMINDER).takeIf { it == NO_REMINDER || it in CalendarReminderOptions }
-
-    fun save(minutes: Int?) {
-        preferences.edit().apply { if (minutes == null) remove(KEY_MINUTES) else putInt(KEY_MINUTES, minutes) }.apply()
+data class ReminderPolicy(val minutes: Int?) {
+    val mode = when (minutes) {
+        null -> ReminderMode.UNMANAGED
+        NO_REMINDER -> ReminderMode.DISABLE
+        RESTORE_DEFAULT -> ReminderMode.DEFAULT
+        in CalendarReminderOptions -> ReminderMode.MANAGE
+        else -> throw StorageBlocked(StorageStatus.UNSUPPORTED)
     }
 
-    companion object {
-        private const val FILE_NAME = "calendar_reminders"
-        private const val KEY_MINUTES = "must_attend_minutes"
+    fun encode() = "v2|${mode.name}|${minutes ?: ""}"
 
-        /**
-         * Neue Auswahl aus dem Bildschirm (null = „keine“): war schon verwaltet, bleibt es verwaltet (NO_REMINDER entfernt
-         * früher geschriebene Erinnerungen beim nächsten Schreiben); nie verwaltet bleibt null (keine Massenänderung).
-         */
-        fun next(current: Int?, chosen: Int?): Int? = chosen ?: if (current == null) null else NO_REMINDER
+    companion object {
+        fun decode(raw: String): ReminderPolicy {
+            if (!raw.startsWith("v2|")) throw StorageBlocked(StorageStatus.UNSUPPORTED)
+            val policy = ReminderPolicy(raw.substringAfterLast('|').toIntOrNull())
+            if (policy.encode() != raw) throw StorageBlocked(StorageStatus.DAMAGED)
+            return policy
+        }
+    }
+}
+
+class CalendarReminderPreferences(context: Context) {
+    private val preferences = context.applicationContext.getSharedPreferences("calendar_reminders", Context.MODE_PRIVATE)
+
+    internal fun read(): StorageRead<ReminderPolicy> = storageRead {
+        val all = preferences.all
+        if (all.keys.any { it !in setOf(OLD, CURRENT) }) return@storageRead StorageRead.failed(StorageStatus.UNSUPPORTED)
+        when {
+            CURRENT in all -> StorageRead.valid(ReminderPolicy.decode(all[CURRENT] as String))
+            OLD in all -> {
+                val value = all[OLD] as Int
+                if (value == RESTORE_DEFAULT) return@storageRead StorageRead.failed(StorageStatus.UNSUPPORTED)
+                StorageRead.valid(ReminderPolicy(value))
+            }
+            else -> StorageRead.initial(ReminderPolicy(null))
+        }
+    }
+
+    fun load(): Int? = read().required().minutes
+
+    /** Alte Werte bleiben bis zur aktiven Wahl unverändert. Kein Schreibversuch auf einen unbekannten Bestand. */
+    fun save(minutes: Int?): Boolean {
+        val previous = read().value ?: return false
+        if (previous.minutes == minutes) return true
+        val old = preferences.getString(CURRENT, null)
+        if (preferences.edit().putString(CURRENT, ReminderPolicy(minutes).encode()).commit()) return true
+        preferences.edit().putString(CURRENT, old).commit()
+        return false
+    }
+
+    private companion object {
+        const val OLD = "must_attend_minutes"
+        const val CURRENT = "policy_v2"
     }
 }

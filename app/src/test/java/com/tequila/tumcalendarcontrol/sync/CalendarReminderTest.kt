@@ -74,7 +74,9 @@ class CalendarReminderTest {
         val api = GoogleCalendarRestApi("synthetic-token")
         val none = JSONObject(with(api) { must.jsonBody() })
         assertFalse("ohne Verwaltung kein Feld", none.has("reminders"))
-        assertFalse("NO_REMINDER: Feld fehlt, PUT stellt Vorgabe her", JSONObject(with(api) { must.copy(reminderMinutes = NO_REMINDER).jsonBody() }).has("reminders"))
+        assertFalse("Neuanlage ohne App-Erinnerung, kein Eingriff in die Vorgabe", JSONObject(with(api) { must.copy(reminderMinutes = NO_REMINDER).jsonBody() }).has("reminders"))
+        assertTrue(JSONObject(with(api) { must.copy(reminderMinutes = RESTORE_DEFAULT).jsonBody() })
+            .getJSONObject("reminders").getBoolean("useDefault"))
         val body = JSONObject(with(api) { must.copy(reminderMinutes = 15).jsonBody() })
         val reminders = body.getJSONObject("reminders")
         assertFalse(reminders.getBoolean("useDefault"))
@@ -84,10 +86,21 @@ class CalendarReminderTest {
         assertNull("ohne Feld", googleReminder(JSONObject()))
     }
 
-    @Test fun `Übergang der Einstellung`() {
-        assertNull("nie verwaltet, „keine“ bleibt unverwaltet", CalendarReminderPreferences.next(null, null))
-        assertEquals(15, CalendarReminderPreferences.next(null, 15))
-        assertEquals("einmal verwaltet: ausschalten entfernt", NO_REMINDER, CalendarReminderPreferences.next(15, null))
-        assertEquals(NO_REMINDER, CalendarReminderPreferences.next(NO_REMINDER, null))
+    @Test fun fourModesAndLegacySelectionNeverGrantOwnership() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val raw = context.getSharedPreferences("calendar_reminders", 0)
+        val store = CalendarReminderPreferences(context)
+        assertNull(store.load())
+        raw.edit().putInt("must_attend_minutes", 10).commit()
+        assertEquals(10, store.load())
+        for (choice in listOf(15, 30, null, NO_REMINDER, RESTORE_DEFAULT)) {
+            assertTrue(store.save(choice))
+            assertEquals(choice, store.load())
+            assertTrue(store.save(choice))
+            assertEquals(10, raw.getInt("must_attend_minutes", -10))
+        }
+        raw.edit().putString("policy_v2", "v9|new").commit()
+        assertFalse(store.save(15))
+        assertEquals("v9|new", raw.getString("policy_v2", null))
     }
 }

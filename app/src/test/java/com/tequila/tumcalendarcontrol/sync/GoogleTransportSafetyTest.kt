@@ -153,6 +153,45 @@ class GoogleTransportSafetyTest {
         }
     }
 
+    @Test fun mergeKeepsPersonalRemindersAndUnmanagedFieldsAndRejectsLateChanges() {
+        val remote = JSONObject(item).put("visibility", "private").put("reminders",
+            JSONObject("""{"useDefault":false,"overrides":[{"method":"email","minutes":2},{"method":"popup","minutes":5}]}"""))
+        val before = googleInventory(remote)
+        val delta = checkNotNull(planReminders(target.target, 15, before))
+        val write = event.copy(reminderMinutes = 15, reminderDelta = delta)
+        val wire = Wire(200 to remote.toString(), 200 to "{}", 200 to remote.toString(), 200 to "{}")
+        for (request in listOf(write, event)) wire.api.updateEvent("c", "e", request)
+        val bodies = wire.calls.filter { it.method == "PUT" }.map {
+            assertEquals("rev", it.tag)
+            val body = JSONObject(it.body!!)
+            assertEquals("keep", body.getJSONObject("extendedProperties").getJSONObject("private").getString("other"))
+            assertEquals("private", body.getString("visibility"))
+            googleInventory(body)
+        }
+        assertEquals(listOf(delta.after, before), bodies)
+        val changed = Wire(200 to item)
+        assertTrue(runCatching { changed.api.updateEvent("c", "e", write) }.isFailure)
+        assertEquals(listOf("GET"), changed.calls.map { it.method })
+        val collision = Wire(200 to remote.toString(), 412 to "")
+        assertTrue(runCatching { collision.api.updateEvent("c", "e", write) }.isFailure)
+        assertEquals(listOf("GET", "PUT"), collision.calls.map { it.method })
+    }
+
+    @Test fun googleOffIsDifferentFromDefaultsAndAnOmittedField() {
+        val json = JSONObject(item).put("reminders", JSONObject("""{"useDefault":false,"overrides":[{"method":"popup","minutes":10}]}"""))
+        val before = googleInventory(json)
+        val proof = ReminderReceipt(before.digest(), before.rows.single())
+        for (choice in listOf(NO_REMINDER, RESTORE_DEFAULT)) {
+            val plan = checkNotNull(planReminders(target.target, choice, before, proof))
+            assertTrue(plan.risk)
+            val wire = Wire(200 to json.toString(), 200 to "{}")
+            wire.api.updateEvent("c", "e", event.copy(reminderMinutes = choice, reminderDelta = plan))
+            val result = JSONObject(wire.calls.last().body!!).getJSONObject("reminders")
+            assertEquals(choice == RESTORE_DEFAULT, result.getBoolean("useDefault"))
+            if (choice == NO_REMINDER) assertEquals(0, result.getJSONArray("overrides").length())
+        }
+    }
+
     @Test fun changedMarkerNeverReachesMutation() {
         val bad = 200 to item.replace(key, "a".repeat(64))
         val wire = Wire(bad, bad)

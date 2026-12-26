@@ -951,8 +951,8 @@
     <string name="msg_0949" formatted="false">"New campus event"</string>
     <string name="msg_0950" formatted="false">"Select a course on the left to see its details"</string>
     <string name="msg_0951" formatted="false">"Reminder when writing"</string>
-    <string name="msg_0952" formatted="false">"Adds a system reminder to must-attend classes written to the calendar, so the calendar app (e.g. HONOR Calendar) reminds you before class. After a change, the next write updates already written classes once (visible in the write preview); only the app\'s own calendar is changed."</string>
-    <string name="msg_0953" formatted="false">"No reminder"</string>
+    <string name="msg_0952" formatted="false">"Choose a lead time for green classes. Turning reminders off removes only app reminders. Restoring defaults can replace custom Google reminders. Review each calendar before writing."</string>
+    <string name="msg_0953" formatted="false">"Leave unchanged"</string>
     <string name="msg_0954" formatted="false">"Calendar data is protected"</string>
     <string name="msg_0955" formatted="false">"The saved data could not be decoded. Keep the original data and check the backup before restoring."</string>
     <string name="msg_0956" formatted="false">"Unknown data format. Use a compatible app version. No changes were saved."</string>
@@ -971,7 +971,7 @@
     <string name="msg_0969" formatted="false">"No eligible events. Select classes or add an item first."</string>
     <string name="msg_0970" formatted="false">"Update"</string>
     <string name="msg_0971" formatted="false">"Keep"</string>
-    <string name="msg_0972" formatted="false">"Local estimate · Target unchecked"</string>
+    <string name="msg_0972" formatted="false">"Local estimate · Unchecked"</string>
     <string name="msg_0973" formatted="false">"Read from target · Review changes"</string>
     <string name="msg_0974" formatted="false">"Calendar binding unclear. Check the original calendar and saved records before writing."</string>
     <string name="msg_0975" formatted="false">"{0} · First write creates a dedicated calendar."</string>
@@ -1029,4 +1029,20 @@
     <string name="msg_1027" formatted="false">"The backup uses a different occurrence key. The current rules are unchanged."</string>
     <string name="msg_1028" formatted="false">"The selection or saved data changed. Read the source again to review the latest records."</string>
     <string name="msg_1029" formatted="false">"Restore mapping"</string>
+    <string name="msg_1030" formatted="false">"Turn off app reminders"</string>
+    <string name="msg_1031" formatted="false">"Restore defaults"</string>
+    <string name="msg_1032" formatted="false">"Check events and reminders only"</string>
+    <string name="msg_1033" formatted="false">"Check {0} only"</string>
+    <string name="msg_1034" formatted="false">"Reviewing events and reminders…"</string>
+    <string name="msg_1035" formatted="false">"New calendars {0} · Conflicts {1} · Unchecked events {2} · Auto-deletes 0"</string>
+    <string name="msg_1036" formatted="false">"Reminder changes within these events · {0}"</string>
+    <string name="msg_1037" formatted="false">"Check the target first to count reminder changes. No writes during the check."</string>
+    <string name="msg_1038" formatted="false">"Writing may replace personal reminders or calendar defaults on {0} events. Confirm only if you agree."</string>
+    <string name="msg_1039" formatted="false">"Confirm reminder changes and write"</string>
+    <string name="msg_1040" formatted="false">"Event saved. Reminder unverified. Stopped with a pending checkpoint."</string>
+    <string name="msg_1041" formatted="false">" · Reminder changes {0}"</string>
+    <string name="msg_1042" formatted="false">"The reminder limit would be exceeded. Existing reminders will be kept. Change the settings before writing."</string>
+    <string name="msg_1043" formatted="false">"Event saved. Reminder and local checkpoint unverified. Stopped."</string>
+    <string name="msg_1044" formatted="false">"No reminder changes"</string>
+    <string name="msg_1045" formatted="false">"Green classes · {0} min before"</string>
 </resources>

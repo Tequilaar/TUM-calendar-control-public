@@ -16,7 +16,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.tequila.tumcalendarcontrol.i18n.AppLanguage
@@ -46,14 +45,21 @@ class CalendarReminderSettingTest {
         composeRule.setContent { CalendarControlSurface(state) }
         composeRule.waitForIdle()
         assertNull(state.calendarReminderMinutes)
-        composeRule.onNodeWithTag("connection-content").performScrollToNode(hasTestTag("connection-reminder"))
-        // Semantische Klickaktion: die Chips liegen nach dem Scrollen unter der schwebenden Speichern-Schaltfläche.
+        // Beide Zeilen einschließlich der Aktionen unterhalb der Vorlaufzeiten sichtbar prüfen.
+        composeRule.onNodeWithTag("connection-content").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        composeRule.waitForIdle()
         composeRule.onNode(hasText("15 分钟") and hasAnyAncestor(hasTestTag("connection-reminder"))).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(15, state.calendarReminderMinutes)
         composeRule.onRoot().captureRoboImage("src/test/screenshots/connection_reminder_412x892.png")
-        composeRule.onNode(hasText("不提醒") and hasAnyAncestor(hasTestTag("connection-reminder"))).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNode(hasText("关闭应用提醒") and hasAnyAncestor(hasTestTag("connection-reminder"))).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(NO_REMINDER, state.calendarReminderMinutes)
+        composeRule.onNode(hasText("恢复日历默认")).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(com.tequila.tumcalendarcontrol.sync.RESTORE_DEFAULT, state.calendarReminderMinutes)
+        composeRule.onNode(hasText("不管理")).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertNull(state.calendarReminderMinutes)
     }
 }

@@ -31,7 +31,9 @@ object ManagedCleanupCatalog {
                 checked += 1
                 check(actual.identity == mapping.identity)
                 check(mappings.none { it !== mapping && it.belongsTo(binding.calendar) && it.targetEventId == ids.single() })
-                mapping.copy(targetEventId = ids.single(), writtenEvent = actual)
+                val sameEvent = mapping.targetEventId == ids.single() &&
+                    mapping.writtenEvent?.copy(reminderMinutes = null) == actual.copy(reminderMinutes = null)
+                if (sameEvent) mapping else mapping.copy(targetEventId = ids.single(), writtenEvent = actual, confirmation = null)
             }.getOrElse { failed += 1; mapping }
         }
         return CleanupCatalogReadResult(next, checked, failed)

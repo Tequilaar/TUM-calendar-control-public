@@ -79,6 +79,11 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         StorageRecovery(language, ledgerRead.status, ledger = ruleLedgerPreferences, retry = retryRead)
         return
     }
+    val reminderRead = remember(context, readAttempt) { calendarReminderPreferences.read() }
+    if (reminderRead.value == null) {
+        StorageRecovery(language, reminderRead.status, retry = retryRead)
+        return
+    }
     val connectionRead = remember(context, readAttempt) { privateSyncConfigurationStore.read() }
     if (connectionRead.value == null) {
         StorageRecovery(language, connectionRead.status, retry = retryRead)
@@ -126,7 +131,7 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             userDataPersistence = userDataPersistence,
         ).also {
             it.courseTypeNames = courseTypeNamesPreferences.load()
-            it.calendarReminderMinutes = calendarReminderPreferences.load()
+            it.calendarReminderMinutes = reminderRead.required().minutes
             it.restorePageMemory(pageMemoryPreferences.load())
             it.readPendingWrite(recoveryJournal)
             session.state = it
@@ -179,7 +184,12 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
     LaunchedEffect(state.appearanceSettings) { appearancePreferences.save(state.appearanceSettings) }
     LaunchedEffect(state.courseTypeNames) { courseTypeNamesPreferences.save(state.courseTypeNames) }
     LaunchedEffect(state.syncDestinations) { syncDestinationPreferences.save(state.syncDestinations) }
-    LaunchedEffect(state.calendarReminderMinutes) { calendarReminderPreferences.save(state.calendarReminderMinutes) }
+    LaunchedEffect(state.calendarReminderMinutes) {
+        if (!runCatching { calendarReminderPreferences.save(state.calendarReminderMinutes) }.getOrDefault(false)) {
+            state.invalidateWritePreview()
+            state.feedback = message(216)
+        }
+    }
     LaunchedEffect(state.privateSyncConfiguration) {
         val edited = state.privateSyncConfiguration
         if (edited != lastConfiguration) runCatching {

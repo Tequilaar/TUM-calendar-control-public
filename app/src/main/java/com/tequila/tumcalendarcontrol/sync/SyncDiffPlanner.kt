@@ -25,7 +25,7 @@ fun ManagedEventIdentity.opaqueKey(): String = MessageDigest.getInstance("SHA-25
 /**
  * Sollzustand eines App-Termins. reminderMinutes: null = Erinnerungen nicht verwaltet (unverändertes Verhalten, auch vom
  * Nutzer im Kalender ergänzte Erinnerungen bleiben unberührt und zählen nicht als Abweichung); NO_REMINDER = verwaltet,
- * keine Erinnerung der App; N > 0 = genau eine Erinnerung N Minuten vor Beginn.
+ * nur belegte App-Erinnerung aus; RESTORE_DEFAULT = Kalendervorgabe; N > 0 = Vorlauf für Grün.
  */
 data class DesiredCalendarEvent(
     val identity: ManagedEventIdentity,
@@ -37,6 +37,8 @@ data class DesiredCalendarEvent(
     val reminderMinutes: Int? = null,
     /** Nur im Auftrag. Der tatsächliche Zielschlüssel bleibt dauerhaft unverändert. */
     val legacySingle: Boolean = false,
+    /** Nur im Adapterauftrag. Kein Bestandteil der Identität, des Fingerabdrucks oder der Sicherung. */
+    val reminderDelta: ReminderDelta? = null,
 )
 
 /** Verwaltet, aber ohne Erinnerung (nach dem Ausschalten: früher geschriebene Erinnerungen entfernen). */
@@ -64,6 +66,7 @@ data class SyncChange(
     val identity: ManagedEventIdentity,
     val targetEventId: String? = null,
     val legacyReview: LegacyTargetEvidence? = null,
+    val reminders: ReminderDelta? = null,
 )
 
 class SyncDiffPlanner {

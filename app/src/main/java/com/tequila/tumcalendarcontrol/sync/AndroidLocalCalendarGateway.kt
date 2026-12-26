@@ -15,6 +15,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.CalendarContract
+import android.provider.CalendarContract.Reminders
 import com.tequila.tumcalendarcontrol.domain.AttendanceState
 import java.time.ZoneId
 
@@ -114,7 +115,7 @@ class AndroidLocalCalendarGateway(private val provider: ContentResolver, private
         check(verifyOwnership(calendar)) { message(39) }
         val uri = resolver.insert(asSyncAdapter(CalendarContract.Events.CONTENT_URI), eventValues(calendar, event)) ?: error(message(40))
         val id = ContentUris.parseId(uri)
-        completeReminder(id, event.reminderMinutes)
+        completeReminder(calendar, id.toString(), event.identity, event.reminderDelta ?: event.newReminders(calendar.target))
         return id.toString()
     }
 
@@ -140,7 +141,10 @@ class AndroidLocalCalendarGateway(private val provider: ContentResolver, private
         // Erinnerungen in einem zweiten Durchlauf (gebündelt) zuordnen.
         val reminders = readReminders(rows.map { it.second })
         val result = mutableMapOf<String, MutableList<ManagedEventSnapshot>>()
-        rows.forEach { (key, id, content) -> result.getOrPut(key) { mutableListOf() } += ManagedEventSnapshot(id, content?.copy(reminderMinutes = reminders[id])) }
+        rows.forEach { (key, id, content) ->
+            val inventory = reminders[id] ?: ReminderInventory()
+            result.getOrPut(key) { mutableListOf() } += ManagedEventSnapshot(id, content?.copy(reminderMinutes = inventory.firstAlert()), inventory)
+        }
         return result
     }
 
@@ -169,55 +173,81 @@ class AndroidLocalCalendarGateway(private val provider: ContentResolver, private
 
     override fun update(calendar: OwnedCalendarRef, eventId: String, event: DesiredCalendarEvent) {
         check(verifyOwnership(calendar)) { message(44) }
+        val delta = event.reminderDelta
+        if (event.reminderMinutes != null) {
+            checkNotNull(delta)
+            check(reminderInventory(calendar, eventId, event.identity) == delta.before)
+        }
         val updated = resolver.update(asSyncAdapter(CalendarContract.Events.CONTENT_URI), eventValues(calendar, event),
             "${CalendarContract.Events._ID}=? AND ${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.DELETED}=0 AND ${CalendarContract.Events.SYNC_DATA1}=?",
             arrayOf(eventId, calendar.calendarId, event.identity.opaqueKey()))
         if (updated == 0) throw ManagedEventMissingException()
         check(updated == 1) { message(45) }
-        completeReminder(eventId.toLong(), event.reminderMinutes)
+        completeReminder(calendar, eventId, event.identity, delta)
     }
 
-    /** Auch ein Rechteverlust nach erfolgreichem Terminaufruf ist ein offener Teilvorgang. */
-    private fun completeReminder(eventId: Long, minutes: Int?) {
+    override fun reminderInventory(calendar: OwnedCalendarRef, eventId: String, identity: ManagedEventIdentity): ReminderInventory {
+        check(findEventIdsByIdentity(calendar, identity) == listOf(eventId))
+        return readReminders(listOf(eventId))[eventId] ?: ReminderInventory()
+    }
+
+    /** Nach erfolgreichem Ereignisaufruf sind alle Fehler Teilfehler. Keine ungebundene Zeile löschen. */
+    private fun completeReminder(calendar: OwnedCalendarRef, id: String, identity: ManagedEventIdentity, delta: ReminderDelta?) {
+        if (delta == null || !delta.changed) return
         try {
-            writeReminder(eventId, minutes)
-        } catch (_: SecurityException) {
-            throw IllegalStateException(message(967))
+            check(reminderInventory(calendar, id, identity) == delta.before)
+            val uri = asSyncAdapter(Reminders.CONTENT_URI)
+            // Zuerst hinzufügen. Bei Fehlschlag bleibt die bisherige Erinnerung verfügbar.
+            val insertedId = delta.inserted?.let { row ->
+                val inserted = checkNotNull(resolver.insert(uri, ContentValues().apply {
+                    put(Reminders.EVENT_ID, id.toLong())
+                    put(Reminders.MINUTES, if (row.method == "default") Reminders.MINUTES_DEFAULT else row.minutes)
+                    put(Reminders.METHOD, if (row.method == "default") Reminders.METHOD_DEFAULT else Reminders.METHOD_ALERT)
+                }))
+                ContentUris.parseId(inserted).also { check(it > 0) }
+            }
+            delta.removed?.let { row ->
+                check(findEventIdsByIdentity(calendar, identity) == listOf(id))
+                val method = if (row.method == "default") Reminders.METHOD_DEFAULT else Reminders.METHOD_ALERT
+                val filter = "${Reminders._ID}=? AND ${Reminders.EVENT_ID}=? AND ${Reminders.METHOD}=? AND ${Reminders.MINUTES}=?"
+                check(resolver.delete(uri, filter, arrayOf(checkNotNull(row.id).toString(), id, method.toString(), row.minutes.toString())) == 1)
+            }
+            val receipt = delta.confirm(reminderInventory(calendar, id, identity))
+            if (insertedId != null) check(receipt.owned?.id == insertedId)
+        } catch (_: Exception) {
+            throw ReminderIncomplete(id)
         }
     }
 
-    /**
-     * Erinnerung eines eigenen (bereits identitätsgeprüften) Termins: nur wenn verwaltet; vorhandene Erinnerungen dieses
-     * Termins werden ersetzt, NO_REMINDER entfernt sie. Nicht verwaltet (null): nichts anfassen.
-     */
-    private fun writeReminder(eventId: Long, minutes: Int?) {
-        if (minutes == null) return
-        resolver.delete(asSyncAdapter(CalendarContract.Reminders.CONTENT_URI), "${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(eventId.toString()))
-        if (minutes > 0) checkNotNull(resolver.insert(asSyncAdapter(CalendarContract.Reminders.CONTENT_URI), ContentValues().apply {
-            put(CalendarContract.Reminders.EVENT_ID, eventId)
-            put(CalendarContract.Reminders.MINUTES, minutes)
-            put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-        }))
-    }
+    private fun ReminderInventory.firstAlert() =
+        rows.filter { it.method == "popup" || it.method == "default" }.minOfOrNull { it.minutes }
 
-    /** Kleinste Hinweis-Erinnerung (Alarm/Standard) je Termin-ID; Termine ohne Erinnerung fehlen in der Zuordnung. */
-    private fun readReminders(eventIds: Collection<String>): Map<String, Int> {
-        val result = mutableMapOf<String, Int>()
+    /** Alle Methoden, auch E-Mail und unbekannte Methoden, bei der Nachprüfung erhalten. */
+    private fun readReminders(eventIds: Collection<String>): Map<String, ReminderInventory> {
+        val result = mutableMapOf<String, MutableList<ReminderRow>>()
         eventIds.chunked(400).forEach { chunk ->
             resolver.query(
-                CalendarContract.Reminders.CONTENT_URI,
-                arrayOf(CalendarContract.Reminders.EVENT_ID, CalendarContract.Reminders.MINUTES, CalendarContract.Reminders.METHOD),
-                "${CalendarContract.Reminders.EVENT_ID} IN (${chunk.joinToString(",") { "?" }})", chunk.toTypedArray(), null,
+                Reminders.CONTENT_URI,
+                arrayOf(Reminders.EVENT_ID, Reminders.MINUTES, Reminders.METHOD, Reminders._ID),
+                "${Reminders.EVENT_ID} IN (${chunk.joinToString(",") { "?" }})", chunk.toTypedArray(), null,
             )?.use { cursor ->
                 while (cursor.moveToNext()) {
-                    val method = cursor.getInt(2)
-                    if (method != CalendarContract.Reminders.METHOD_ALERT && method != CalendarContract.Reminders.METHOD_DEFAULT) continue
+                    check((0..3).none { cursor.isNull(it) })
+                    val method = when (val code = cursor.getInt(2)) {
+                        Reminders.METHOD_ALERT -> "popup"
+                        Reminders.METHOD_DEFAULT -> "default"
+                        else -> "local-$code"
+                    }
                     val id = cursor.getLong(0).toString()
-                    result[id] = minOf(result[id] ?: Int.MAX_VALUE, cursor.getInt(1))
+                    check(id in chunk && cursor.getLong(3) > 0)
+                    result.getOrPut(id) { mutableListOf() } += ReminderRow(cursor.getInt(1), method, cursor.getLong(3))
                 }
             } ?: error(message(42))
         }
-        return result
+        return result.mapValues { (_, rows) ->
+            check(rows.distinctBy { it.id }.size == rows.size)
+            ReminderInventory(rows).canonical()
+        }
     }
 
     override fun readEvent(calendar: OwnedCalendarRef, eventId: String, identity: ManagedEventIdentity): DesiredCalendarEvent? {
@@ -229,7 +259,7 @@ class AndroidLocalCalendarGateway(private val provider: ContentResolver, private
             if (!cursor.moveToFirst()) throw ManagedEventMissingException()
             val state = AttendanceState.entries.firstOrNull { it.androidColor() == cursor.getInt(4) } ?: return@use null
             DesiredCalendarEvent(identity, cursor.getString(0).orEmpty(), java.time.Instant.ofEpochMilli(cursor.getLong(1)), java.time.Instant.ofEpochMilli(cursor.getLong(2)), state, cursor.getString(3).orEmpty(),
-                readReminders(listOf(eventId))[eventId])
+                readReminders(listOf(eventId))[eventId]?.firstAlert())
         }
     }
 

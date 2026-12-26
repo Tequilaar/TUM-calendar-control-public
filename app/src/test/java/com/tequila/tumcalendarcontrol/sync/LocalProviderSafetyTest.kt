@@ -33,6 +33,8 @@ class LocalProviderSafetyTest {
         val writes = mutableListOf<String>()
         var row: ContentValues? = null
         var reminder: ContentValues? = null
+        var other: ContentValues? = null
+        var deleteFilter: String? = null
         var denied = false
         var denyReminders = false
         var missingCursor = false
@@ -44,7 +46,7 @@ class LocalProviderSafetyTest {
             val cols = projection!!.toList().toTypedArray()
             val rows = when (uri.path) {
                 "/calendars" -> calendars
-                "/reminders" -> listOfNotNull(reminder)
+                "/reminders" -> listOfNotNull(reminder, other)
                 else -> listOfNotNull(row).filter { data ->
                     selectionArgs.orEmpty().none { it.length == 64 && it != data.getAsString(Events.SYNC_DATA1) }
                 }
@@ -52,6 +54,7 @@ class LocalProviderSafetyTest {
             return MatrixCursor(cols).apply { rows.forEach { data -> addRow(cols.map { data.get(it) }.toTypedArray()) } }
         }
         override fun insert(uri: Uri, values: ContentValues?): Uri {
+            if (denyReminders && uri.path == "/reminders") throw SecurityException()
             writes += "insert" + uri.path
             val data = ContentValues(values!!)
             data.put("_id", 1)
@@ -66,7 +69,11 @@ class LocalProviderSafetyTest {
         override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
             if (denyReminders && uri.path == "/reminders") throw SecurityException()
             writes += "delete" + uri.path
-            if (uri.path == "/reminders") reminder = null else {
+            if (uri.path == "/reminders") {
+                deleteFilter = selection
+                if (selectionArgs?.size != 4 || selectionArgs.first() != reminder?.getAsString("_id")) return 0
+                reminder = null
+            } else {
                 check(selectionArgs!!.last() == row!!.getAsString(Events.SYNC_DATA1))
                 row = null
             }
@@ -132,14 +139,52 @@ class LocalProviderSafetyTest {
         val result = ManagedSyncEngine().execute(listOf(event), emptyList(),
             listOf(TargetBinding(calendar, gateway), TargetBinding(google, other)))
         assertEquals(1, result.targetResults.first().unverifiedCount)
+        assertEquals(1, result.createdCount)
+        assertEquals(true, result.mappings.single().confirmation?.pending)
+        assertEquals("1", result.mappings.single().targetEventId)
         assertEquals(0, result.targetResults.first().failedCount)
         assertEquals(1, result.targetResults.last().skippedCount)
         assertTrue(other.operations.isEmpty())
         provider.denyReminders = false
-        val checked = OwnedCalendarSyncExecutor().execute(calendar, listOf(event), emptyList(), gateway)
+        val checked = OwnedCalendarSyncExecutor().execute(calendar, listOf(event), result.mappings, gateway)
         assertEquals(SyncChangeType.UPDATE, checked.changes.single().type)
         assertEquals(1, provider.writes.count { it == "insert/events" })
         assertEquals(event, gateway.readEvent(calendar, "1", event.identity))
+    }
+
+    @Test fun onlyConfirmedAlertRowIsRemovedWhenGreenTurnsBlue() {
+        val calendar = create()
+        val executor = OwnedCalendarSyncExecutor()
+        val saved = executor.execute(calendar, listOf(event), emptyList(), gateway)
+        assertEquals(1L, saved.mappings.single().confirmation?.receipt?.owned?.id)
+        provider.other = ContentValues(provider.reminder!!).apply {
+            put("_id", 22)
+            put(Reminders.MINUTES, 5)
+            put(Reminders.METHOD, Reminders.METHOD_EMAIL)
+        }
+        val blue = event.copy(attendanceState = AttendanceState.CHOOSE_TO_ATTEND, reminderMinutes = NO_REMINDER)
+        val result = executor.execute(calendar, listOf(blue), saved.mappings, gateway)
+        assertEquals(null, result.failureSummary)
+        assertEquals(null, provider.reminder)
+        assertEquals(22, provider.other!!.getAsInteger("_id").toInt())
+        assertTrue(provider.deleteFilter!!.contains("_id=? AND event_id=?"))
+        assertEquals(1, provider.writes.count { it == "delete/reminders" })
+        val gray = blue.copy(attendanceState = AttendanceState.STOP_ATTENDING)
+        assertEquals(null, executor.execute(calendar, listOf(gray), result.mappings, gateway).failureSummary)
+        assertEquals(1, provider.writes.count { it == "delete/reminders" })
+    }
+
+    @Test fun personalAlertAndReplacedRowAreNotAdopted() {
+        val calendar = create()
+        val executor = OwnedCalendarSyncExecutor()
+        val saved = executor.execute(calendar, listOf(event), emptyList(), gateway)
+        provider.reminder!!.put("_id", 23)
+        val keep = executor.execute(calendar, listOf(event), saved.mappings, gateway)
+        assertEquals(null, keep.mappings.single().confirmation?.receipt?.owned)
+        val off = executor.execute(calendar, listOf(event.copy(reminderMinutes = NO_REMINDER)), keep.mappings, gateway)
+        assertEquals(null, off.failureSummary)
+        assertEquals(23, provider.reminder!!.getAsInteger("_id").toInt())
+        assertFalse(provider.writes.contains("delete/reminders"))
     }
 
     @Test fun missingReminderCursorCannotAuthorizeUpdateOrDelete() {

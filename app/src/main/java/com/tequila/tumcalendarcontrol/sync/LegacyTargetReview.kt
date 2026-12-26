@@ -1,5 +1,5 @@
 /*
- * Aufgabe: Vor dem ersten Schreibzugriff den Bestand aller gewählten Altziele lesend prüfen.
+ * Aufgabe: Vor dem ersten Schreibzugriff den Bestand für Altidentitäten und verwaltete Erinnerungen lesend prüfen.
  * Ein-/Ausgabe: Freigegebene Zielmenge und Sollstand -> aktuelle Differenz je Ziel.
  * Nebenwirkungen: Ausschließlich lesende Plattformzugriffe über vorhandene Bindungen.
  * Nicht zuständig: Anlage, Änderung, Bereinigung, Zuordnungsspeicherung oder Bestätigung.
@@ -9,7 +9,7 @@ package com.tequila.tumcalendarcontrol.sync
 import com.tequila.tumcalendarcontrol.i18n.message
 
 internal fun ManagedSyncPreview.needsIdentityReview(targets: Set<OutputTarget>): Boolean =
-    candidates.any { it.legacySingle } && targets.any { it !in createTargets && it !in observedTargets }
+    candidates.any { it.legacySingle || it.reminderMinutes != null } && targets.any { it !in createTargets && it !in observedTargets }
 
 internal object LegacyTargetReview {
     /** Ein gemeinsamer Prüfauftrag darf auch bei leeren oder neuen Teilzielen nichts anlegen. */

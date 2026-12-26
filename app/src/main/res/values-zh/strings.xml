@@ -951,8 +951,8 @@
     <string name="msg_0949" formatted="false">"新建校园事项"</string>
     <string name="msg_0950" formatted="false">"在左侧选择一门课程查看详情"</string>
     <string name="msg_0951" formatted="false">"写入时附带提醒"</string>
-    <string name="msg_0952" formatted="false">"给写入日历的必去课程附带一条系统提醒，由日历应用（如荣耀日历）在课前提醒。更改后，下次写入会把已写入的课程更新一次，写入预览里可以看到；只改本 App 自己的日历。"</string>
-    <string name="msg_0953" formatted="false">"不提醒"</string>
+    <string name="msg_0952" formatted="false">"提前时间只适用于绿色课程。关闭只移除应用管理的提醒。恢复默认可能替换 Google 自定义提醒。写入前请逐个日历核对。"</string>
+    <string name="msg_0953" formatted="false">"不管理"</string>
     <string name="msg_0954" formatted="false">"日历数据已保护"</string>
     <string name="msg_0955" formatted="false">"已保存的数据无法解析。原始数据仍保留，请先核对可用备份。"</string>
     <string name="msg_0956" formatted="false">"当前版本无法识别数据格式。请使用兼容版本，原始数据未改动。"</string>
@@ -971,7 +971,7 @@
     <string name="msg_0969" formatted="false">"没有可写入的日程。请先选择有效课次或添加校园事项。"</string>
     <string name="msg_0970" formatted="false">"更新"</string>
     <string name="msg_0971" formatted="false">"保留"</string>
-    <string name="msg_0972" formatted="false">"本机估算 · 目标尚未核实"</string>
+    <string name="msg_0972" formatted="false">"本机估算 · 尚未核实"</string>
     <string name="msg_0973" formatted="false">"目标已回读 · 请重新确认差异"</string>
     <string name="msg_0974" formatted="false">"日历绑定存在冲突，请先核对原日历和历史映射。"</string>
     <string name="msg_0975" formatted="false">"{0} · 首次写入将新建专用日历"</string>
@@ -1029,4 +1029,20 @@
     <string name="msg_1027" formatted="false">"备份中的实例键与当前记录冲突，原规则未更改。"</string>
     <string name="msg_1028" formatted="false">"选择或保存的数据已变化，请重新读取来源后核对。"</string>
     <string name="msg_1029" formatted="false">"恢复映射"</string>
+    <string name="msg_1030" formatted="false">"关闭应用提醒"</string>
+    <string name="msg_1031" formatted="false">"恢复日历默认"</string>
+    <string name="msg_1032" formatted="false">"只核对日程和提醒，暂不写入"</string>
+    <string name="msg_1033" formatted="false">"只核对 {0}，暂不写入"</string>
+    <string name="msg_1034" formatted="false">"正在核对日程和提醒…"</string>
+    <string name="msg_1035" formatted="false">"新建日历 {0} · 冲突 {1} · 待核实日程 {2} · 自动删除 0"</string>
+    <string name="msg_1036" formatted="false">"其中提醒变化 {0} 条"</string>
+    <string name="msg_1037" formatted="false">"请先只读核对目标，再查看提醒变化数量。"</string>
+    <string name="msg_1038" formatted="false">"写入可能替换 {0} 条日程的个人提醒或日历默认设置。确认写入即同意这些变化。"</string>
+    <string name="msg_1039" formatted="false">"确认提醒变化并写入"</string>
+    <string name="msg_1040" formatted="false">"日程已写入，提醒未核实。已保存待复核记录并停止。"</string>
+    <string name="msg_1041" formatted="false">" · 提醒变化 {0}"</string>
+    <string name="msg_1042" formatted="false">"提醒数量将超限，已保留原提醒。请调整设置后再写入。"</string>
+    <string name="msg_1043" formatted="false">"日程已写入，提醒和本机检查点未核实。已停止。"</string>
+    <string name="msg_1044" formatted="false">"不改动现有提醒"</string>
+    <string name="msg_1045" formatted="false">"绿色课程提前 {0} 分钟提醒"</string>
 </resources>

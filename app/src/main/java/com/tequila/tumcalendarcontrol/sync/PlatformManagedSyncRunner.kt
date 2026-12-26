@@ -115,7 +115,7 @@ class PlatformManagedSyncRunner internal constructor(private val platform: SyncP
             val changes = preview.targetChanges[target].orEmpty()
             preview.calendarIds[target] == id && target !in preview.recoveryTargets && !mappings.needsRecovery(target, id) &&
                 (target in preview.createTargets) == id.isEmpty() && changes.size == desired.size &&
-                changes.map { it.identity }.toSet() == identities && changes.none { it.type == SyncChangeType.REMOVE } &&
+                changes.map { it.identity }.toSet() == identities && changes.none { it.type == SyncChangeType.REMOVE || it.reminders?.conflict == true } &&
                 (id.isNotEmpty() || changes.all { it.type == SyncChangeType.CREATE })
         })
 

@@ -22,7 +22,7 @@ class SyncCandidateFactory(private val zoneId: ZoneId = ZoneId.of("Europe/Berlin
         /** Erinnerungen: null = nicht verwaltet; sonst grüne Termine mit diesem Wert (N oder NO_REMINDER), übrige NO_REMINDER. */
         mustAttendReminder: Int? = null,
     ): List<DesiredCalendarEvent> {
-        fun reminderFor(state: AttendanceState): Int? = mustAttendReminder?.let { if (state == AttendanceState.MUST_ATTEND) it else NO_REMINDER }
+        fun reminderFor(state: AttendanceState): Int? = mustAttendReminder?.let { if (state == AttendanceState.MUST_ATTEND || it == RESTORE_DEFAULT) it else NO_REMINDER }
         val rulesByUid = rules.associateBy(SyncRule::sourceUid)
         val sourceEvents = occurrences.asSequence()
             // Auch aus alten Slots keine Quell-UID in den Namensraum eigener Einträge übernehmen.

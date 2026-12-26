@@ -951,8 +951,8 @@
     <string name="msg_0949" formatted="false">"Neuer Campustermin"</string>
     <string name="msg_0950" formatted="false">"Links einen Kurs wählen, um Details zu sehen"</string>
     <string name="msg_0951" formatted="false">"Erinnerung beim Schreiben"</string>
-    <string name="msg_0952" formatted="false">"Fügt Pflichtkursen im Kalender eine Systemerinnerung hinzu, damit die Kalender-App (z. B. HONOR-Kalender) vor dem Kurs erinnert. Nach einer Änderung aktualisiert der nächste Schreibvorgang die geschriebenen Kurse einmal (in der Vorschau sichtbar); nur der eigene Kalender der App wird geändert."</string>
-    <string name="msg_0953" formatted="false">"Keine Erinnerung"</string>
+    <string name="msg_0952" formatted="false">"Vorlauf nur für grüne Termine. Ausschalten entfernt nur App-Erinnerungen. Die Kalendervorgabe kann eigene Google-Erinnerungen ersetzen. Vor dem Schreiben je Kalender prüfen."</string>
+    <string name="msg_0953" formatted="false">"Unverändert"</string>
     <string name="msg_0954" formatted="false">"Kalenderdaten sind geschützt"</string>
     <string name="msg_0955" formatted="false">"Die gespeicherten Daten sind beschädigt. Original behalten und Sicherung vor der Wiederherstellung prüfen."</string>
     <string name="msg_0956" formatted="false">"Unbekanntes Format. Eine kompatible App-Version verwenden. Es wurde nichts gespeichert."</string>
@@ -971,7 +971,7 @@
     <string name="msg_0969" formatted="false">"Keine passenden Termine. Wähle Veranstaltungen aus oder füge einen Termin hinzu."</string>
     <string name="msg_0970" formatted="false">"Aktualisieren"</string>
     <string name="msg_0971" formatted="false">"Beibehalten"</string>
-    <string name="msg_0972" formatted="false">"Lokale Schätzung · Ziel ungeprüft"</string>
+    <string name="msg_0972" formatted="false">"Lokale Schätzung · Ungeprüft"</string>
     <string name="msg_0973" formatted="false">"Ziel geprüft · Änderungen prüfen"</string>
     <string name="msg_0974" formatted="false">"Zuordnung unklar. Prüfe vor der Ausgabe den ursprünglichen Kalender und die gespeicherten Zuordnungen."</string>
     <string name="msg_0975" formatted="false">"{0} · Bei der ersten Ausgabe wird ein eigener Kalender angelegt."</string>
@@ -1029,4 +1029,20 @@
     <string name="msg_1027" formatted="false">"Die Sicherung verwendet einen abweichenden Instanzschlüssel. Die Regeln bleiben unverändert."</string>
     <string name="msg_1028" formatted="false">"Auswahl oder Daten haben sich geändert. Quelle zur Prüfung erneut lesen."</string>
     <string name="msg_1029" formatted="false">"Zuordnung wiederherstellen"</string>
+    <string name="msg_1030" formatted="false">"App-Erinnerungen aus"</string>
+    <string name="msg_1031" formatted="false">"Kalendervorgabe"</string>
+    <string name="msg_1032" formatted="false">"Termine und Erinnerungen prüfen"</string>
+    <string name="msg_1033" formatted="false">"Nur {0} prüfen"</string>
+    <string name="msg_1034" formatted="false">"Termine und Erinnerungen werden geprüft…"</string>
+    <string name="msg_1035" formatted="false">"Neue Kalender {0} · Konflikte {1} · Ungeprüfte Termine {2} · Automatisch gelöscht 0"</string>
+    <string name="msg_1036" formatted="false">"Davon mit geänderten Erinnerungen · {0}"</string>
+    <string name="msg_1037" formatted="false">"Erinnerungsänderungen erst nach der Zielprüfung zählbar. Die Prüfung schreibt nichts."</string>
+    <string name="msg_1038" formatted="false">"Bei {0} Terminen können eigene Erinnerungen oder Vorgaben ersetzt werden. Nur bei Zustimmung bestätigen."</string>
+    <string name="msg_1039" formatted="false">"Erinnerungen bestätigen und schreiben"</string>
+    <string name="msg_1040" formatted="false">"Termin gespeichert. Erinnerung ungeprüft. Mit offenem Prüfpunkt angehalten."</string>
+    <string name="msg_1041" formatted="false">" · Erinnerungen geändert {0}"</string>
+    <string name="msg_1042" formatted="false">"Zu viele Erinnerungen. Vorhandene bleiben erhalten. Einstellungen vor dem Schreiben ändern."</string>
+    <string name="msg_1043" formatted="false">"Termin gespeichert. Erinnerung und lokaler Prüfpunkt ungeprüft. Angehalten."</string>
+    <string name="msg_1044" formatted="false">"Erinnerungen unverändert"</string>
+    <string name="msg_1045" formatted="false">"Grüne Termine · {0} Min. vorher"</string>
 </resources>

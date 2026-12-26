@@ -109,6 +109,25 @@ class LegacyTargetReviewTest {
         }
     }
 
+    @Test fun reminderOnlyReviewBindsExactRowsBeforeMutation() {
+        val fixture = Fixture(setOf(google))
+        var minutes = 9
+        fixture.inventory = { rows -> rows.mapValues { (_, entries) ->
+            entries.map { it.copy(reminders = ReminderInventory.single(minutes)) }
+        } }
+        val plan = fixture.preview(old.copy(reminderMinutes = RESTORE_DEFAULT))
+        val review = fixture.run(plan)
+        assertTrue(review.reviewOnly)
+        assertEquals(0, fixture.writes + fixture.checkpoints)
+        val changes = checkNotNull(review.targetResults.single().revisedChanges)
+        assertTrue(checkNotNull(changes.single().reminders).risk)
+        val confirmed = plan.copy(targetChanges = mapOf(google to changes), observedTargets = setOf(google))
+        minutes = 12
+        val revised = fixture.run(confirmed)
+        assertEquals(0, fixture.writes + fixture.checkpoints)
+        assertTrue(revised.targetResults.single().revisedChanges != null)
+    }
+
     @Test fun bothCalendarsAreReadBeforeAnyWriteAndKeepTheirOriginalMarkers() {
         val f = Fixture(setOf(local, google))
         val before = f.saved

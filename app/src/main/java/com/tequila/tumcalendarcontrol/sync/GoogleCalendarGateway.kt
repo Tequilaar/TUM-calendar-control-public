@@ -63,6 +63,8 @@ interface GoogleCalendarApi {
     fun deleteChecked(calendarId: String, eventId: String, expectedKey: String?): ManagedEventRemovalOutcome =
         if (expectedKey == null) deleteEvent(calendarId, eventId) else error(message(67))
     fun readEventFingerprint(calendarId: String, eventId: String, identity: ManagedEventIdentity): String? = null
+    fun reminderInventory(calendarId: String, eventId: String, identity: ManagedEventIdentity): ReminderInventory =
+        ReminderInventory.single(checkNotNull(readManagedEvent(calendarId, eventId, identity)).reminderMinutes)
     fun readManagedEvent(calendarId: String, eventId: String, identity: ManagedEventIdentity): DesiredCalendarEvent? = null
     /** Alle App-markierten Termine mit vergleichbaren Feldern, seitenweise; null = nicht unterstützt. */
     fun snapshotManagedEvents(calendarId: String): Map<String, List<ManagedEventSnapshot>>? = null
@@ -97,6 +99,11 @@ class GoogleCalendarTarget(private val api: GoogleCalendarApi) {
 
 /** Vor jeder Aktion festen Eigentumsmarker prüfen; Hauptkalender und unmarkierte Kalender ablehnen. */
 class GoogleCalendarGateway(private val api: GoogleCalendarApi) : OwnedCalendarGateway {
+    override fun reminderInventory(calendar: OwnedCalendarRef, eventId: String, identity: ManagedEventIdentity): ReminderInventory {
+        check(verifyInventoryOwnership(calendar))
+        return api.reminderInventory(calendar.calendarId, eventId, identity)
+    }
+
     override fun readEvent(calendar: OwnedCalendarRef, eventId: String, identity: ManagedEventIdentity): DesiredCalendarEvent? {
         check(verifyOwnership(calendar))
         return api.readManagedEvent(calendar.calendarId, eventId, identity)
@@ -229,7 +236,7 @@ class GoogleCalendarRestApi(
     override fun snapshotManagedEvents(calendarId: String): Map<String, List<ManagedEventSnapshot>> {
         val result = mutableMapOf<String, MutableList<ManagedEventSnapshot>>()
         pages(calendarId, content = true) { item, key ->
-            result.getOrPut(key) { mutableListOf() } += ManagedEventSnapshot(item.getString("id"), googleEventContent(item))
+            result.getOrPut(key) { mutableListOf() } += ManagedEventSnapshot(item.getString("id"), googleEventContent(item), googleInventory(item))
         }
         return result
     }
@@ -256,14 +263,19 @@ class GoogleCalendarRestApi(
         return remote
     }
 
+    override fun reminderInventory(calendarId: String, eventId: String, identity: ManagedEventIdentity): ReminderInventory {
+        val path = "/calendars/${calendarId.encodePath()}/events/${eventId.encodePath()}"
+        return googleInventory(currentEvent(path, identity.opaqueKey()))
+    }
+
     override fun updateEvent(calendarId: String, eventId: String, event: DesiredCalendarEvent) {
         val path = "/calendars/${calendarId.encodePath()}/events/${eventId.encodePath()}"
         val current = currentEvent(path, event.identity.opaqueKey())
         val tag = current.getString("etag")
         val changes = JSONObject(event.jsonBody())
         // Unverwaltete Felder aus dem geprüften Stand erhalten, einschließlich anderer privater Eigenschaften.
-        for (field in changes.keys()) if (field != "extendedProperties") current.put(field, changes.get(field))
-        if (event.reminderMinutes == NO_REMINDER) current.put("reminders", JSONObject().put("useDefault", true))
+        for (field in changes.keys()) if (field != "extendedProperties" && field != "reminders") current.put(field, changes.get(field))
+        if (event.reminderMinutes != null) current.mergeReminders(checkNotNull(event.reminderDelta))
         val response = transport.execute(GoogleCalendarRequestStage.UPDATE_MANAGED_EVENT, "PUT", "$path?sendUpdates=none", current.toString(), accessToken, tag)
         if (response.statusCode == 404 || response.statusCode == 410) throw ManagedEventMissingException()
         response.requireSuccess()
@@ -288,7 +300,8 @@ class GoogleCalendarRestApi(
         put("colorId", attendanceState.googleColorId())
         put("start", JSONObject().put("dateTime", startsAt.toString()).put("timeZone", ZoneId.of("Europe/Berlin").id))
         put("end", JSONObject().put("dateTime", endsAt.toString()).put("timeZone", ZoneId.of("Europe/Berlin").id))
-        // Nur eine verwaltete Erinnerung > 0 wird gesetzt; sonst legt erst die Aktualisierung die Behandlung fest.
+        // Nur für Neuerstellung. Abschalten ohne alte App-Zeile verändert keine Kalendervorgabe.
+        if (reminderMinutes == RESTORE_DEFAULT) put("reminders", JSONObject().put("useDefault", true))
         reminderMinutes?.takeIf { it > 0 }?.let { minutes ->
             put("reminders", JSONObject().put("useDefault", false).put("overrides", JSONArray().put(JSONObject().put("method", "popup").put("minutes", minutes))))
         }
@@ -309,7 +322,7 @@ internal fun googleEventFingerprint(body: String, identity: ManagedEventIdentity
     return googleManagedEvent(body, identity)?.let { SyncDiffPlanner().run { it.copy(reminderMinutes = null).fingerprint() } }
 }
 
-/** Eigene Erinnerung: nur ohne Kalendervorgabe die kleinste Hinweis-Erinnerung (popup); sonst null. */
+/** Nur zur Anzeige, kein Eigentumsnachweis: nur ohne Kalendervorgabe die kleinste Hinweis-Erinnerung (popup); sonst null. */
 internal fun googleReminder(event: JSONObject): Int? {
     val reminders = event.optJSONObject("reminders") ?: return null
     if (reminders.optBoolean("useDefault", true)) return null

@@ -17,14 +17,16 @@ import java.util.Base64
 object RuleLedgerCodec {
     private const val VERSION = "v2"
     private const val SINGLE_VERSION = "v3"
-    private val SUPPORTED_VERSIONS = setOf("v1", VERSION, SINGLE_VERSION)
+    private const val CONFIRMED = "v4"
+    private val SUPPORTED_VERSIONS = setOf("v1", VERSION, SINGLE_VERSION, CONFIRMED)
 
     /** Alte Leser dürfen neue Einzelanker nicht mit zeitbasierten Schlüsseln fortschreiben. */
     private fun RuleLedger.hasSingleKeys(): Boolean =
         rules.any { SINGLE_KEY in it.instanceOverrides } || mappings.any { it.identity.instanceKey == SINGLE_KEY }
 
     fun encode(ledger: RuleLedger): String = buildList {
-        add(if (ledger.hasSingleKeys()) SINGLE_VERSION else VERSION)
+        val confirmed = ledger.mappings.any { it.confirmation != null }
+        add(if (confirmed) CONFIRMED else if (ledger.hasSingleKeys()) SINGLE_VERSION else VERSION)
         ledger.rules.sortedBy(SyncRule::sourceUid).forEach { rule ->
             add(listOf("r", pack(rule.sourceUid), rule.legacyFixplatzFlag, rule.defaultState.name, rule.stopAttendingFrom ?: "").joinToString("|"))
             rule.futureStateOverrides.toSortedMap().forEach { (date, state) -> add(listOf("f", pack(rule.sourceUid), date, state.name).joinToString("|")) }
@@ -43,7 +45,8 @@ object RuleLedgerCodec {
         }
         ledger.mappings.sortedWith(compareBy(StoredEventMapping::target, { it.identity.sourceUid }, { it.identity.instanceKey })).forEach { mapping ->
             val event = mapping.writtenEvent
-            add(listOf("p", mapping.target.name, pack(mapping.identity.sourceUid), pack(mapping.identity.instanceKey), pack(mapping.targetEventId), pack(mapping.fingerprint), pack(mapping.calendarId.orEmpty()), pack(event?.title.orEmpty()), event?.startsAt ?: "", event?.endsAt ?: "", event?.attendanceState?.name ?: "", pack(event?.location.orEmpty())).joinToString("|"))
+            val row = listOf("p", mapping.target.name, pack(mapping.identity.sourceUid), pack(mapping.identity.instanceKey), pack(mapping.targetEventId), pack(mapping.fingerprint), pack(mapping.calendarId.orEmpty()), pack(event?.title.orEmpty()), event?.startsAt ?: "", event?.endsAt ?: "", event?.attendanceState?.name ?: "", pack(event?.location.orEmpty()))
+            add((if (confirmed) row + mapping.confirmation?.encode().orEmpty() else row).joinToString("|"))
         }
         ledger.lastSummary?.let { summary -> add(listOf("s", summary.completedAt, summary.createdCount, summary.updatedCount, summary.removedCount, summary.skippedCount, pack(summary.failureSummary.orEmpty()), pack(summary.detailSummary.orEmpty())).joinToString("|")) }
     }.joinToString("\n")
@@ -62,7 +65,8 @@ object RuleLedgerCodec {
         }
         return try {
             val ledger = parse(lines)
-            if ((version == SINGLE_VERSION) != ledger.hasSingleKeys()) return StorageRead.failed(StorageStatus.UNSUPPORTED)
+            if ((version == CONFIRMED) != ledger.mappings.any { it.confirmation != null }) return StorageRead.failed(StorageStatus.UNSUPPORTED)
+            if (version != CONFIRMED && (version == SINGLE_VERSION) != ledger.hasSingleKeys()) return StorageRead.failed(StorageStatus.UNSUPPORTED)
             StorageRead.valid(ledger, ledger == RuleLedger())
         } catch (_: StorageBlocked) {
             StorageRead.failed(StorageStatus.UNSUPPORTED)
@@ -107,7 +111,7 @@ object RuleLedgerCodec {
                 "f", "i", "t", "gf", "gt" -> setOf(4)
                 "g" -> setOf(2, 3)
                 "m" -> setOf(6, 7)
-                "p" -> setOf(6, 7, 12)
+                "p" -> if (lines.first() == CONFIRMED) setOf(13) else setOf(6, 7, 12)
                 "s" -> setOf(7, 8)
                 else -> throw StorageBlocked(StorageStatus.UNSUPPORTED)
             }
@@ -142,11 +146,15 @@ object RuleLedgerCodec {
                 "p" -> {
                     val identity = ManagedEventIdentity(unpack(fields[2]), unpack(fields[3]))
                     require(identity.sourceUid.isNotBlank() && identity.instanceKey.isNotBlank() && unpack(fields[4]).isNotBlank())
-                    if (fields.size == 12 && fields[8].isBlank()) require(fields.drop(7).all(String::isEmpty))
+                    if (fields.size >= 12 && fields[8].isBlank()) require(fields.take(12).drop(7).all(String::isEmpty))
                     val event = if (!fields.getOrNull(8).isNullOrBlank()) DesiredCalendarEvent(identity, unpack(fields[7]), Instant.parse(fields[8]), Instant.parse(fields[9]), attendance(fields[10]), unpack(fields[11])) else null
                     val target = OutputTarget.entries.find { it.name == fields[1] }
                         ?: throw StorageBlocked(StorageStatus.UNSUPPORTED)
-                    mappings += StoredEventMapping(target, identity, unpack(fields[4]), unpack(fields[5]), fields.getOrNull(6)?.let(::unpack)?.ifBlank { null }, event)
+                    val confirmation = fields.getOrNull(12)?.takeIf(String::isNotEmpty)?.let { OutputConfirmation.decode(it, target) }
+                    val calendarId = fields.getOrNull(6)?.let(::unpack)?.ifBlank { null }
+                    if (confirmation != null) require(calendarId != null && event != null)
+                    mappings += StoredEventMapping(target, identity, unpack(fields[4]), unpack(fields[5]), calendarId,
+                        event?.copy(reminderMinutes = confirmation?.policy), confirmation)
                 }
                 "s" -> {
                     require(summary == null)
