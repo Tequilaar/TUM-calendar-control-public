@@ -15,8 +15,8 @@ permissions:
 
 jobs:
   verify:
-    # Feste Linux-Version mit Android SDK. Dieselben Bilddateien und Prüfregeln wie lokal.
-    runs-on: ubuntu-24.04
+    # Roborazzi mit derselben Plattform und Architektur wie bei der Aufnahme der Baselines prüfen.
+    runs-on: macos-26
     timeout-minutes: 40
     env:
       TZ: Europe/Berlin
