@@ -964,4 +964,6 @@
     <string name="msg_0962" formatted="false">"The damaged original will be kept. This backup cannot recover calendar links, connection details or events."</string>
     <string name="msg_0963" formatted="false">"Restore readable snapshot"</string>
     <string name="msg_0964" formatted="false">"Keep the original and restore only the readable data on this device. No calendar changes."</string>
+    <string name="msg_0965" formatted="false">"The target changed. Check the differences again before confirming."</string>
+    <string name="msg_0966" formatted="false">" · Failed {0} · To verify {1}"</string>
 </resources>

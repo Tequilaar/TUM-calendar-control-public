@@ -127,7 +127,7 @@ class OwnedCalendarSyncExecutorTest {
         assertEquals(listOf("mapped"), result.mappings.map(StoredEventMapping::targetEventId))
         assertEquals(emptyList<SyncChange>(), result.changes)
         assertEquals(
-            ManagedCleanupSummary(1, 1, 2, 2, 0, 0, 1),
+            ManagedCleanupSummary(1, 1, 2, 1, 0, 0, 1, 1),
             result.cleanupSummary,
         )
         assertTrue(result.failureSummary!!.contains("仍有 1 条"))

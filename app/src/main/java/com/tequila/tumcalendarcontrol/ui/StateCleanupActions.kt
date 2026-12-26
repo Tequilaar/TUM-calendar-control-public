@@ -91,5 +91,5 @@ fun CalendarControlState.cleanupOccurrencesForTargets(targets: Set<OutputTarget>
 /** Ziele können verschiedene Zeitversionen enthalten; Datumsfilter je Ziel, keine zielübergreifende Löschwahl. */
 fun CalendarControlState.selectedCleanupScope(sourceUids: Set<String>?, startsOn: LocalDate?, endsOn: LocalDate?, targets: Set<OutputTarget>): ManagedEventCleanupScope.SelectedIdentities {
     val byTarget = targets.associateWith { cleanupIdentities(sourceUids, startsOn, endsOn, setOf(it)) }
-    return ManagedEventCleanupScope.SelectedIdentities(byTarget.values.flatten().toSet(), byTarget)
+    return ManagedEventCleanupScope.SelectedIdentities(byTarget.values.flatten().toSet(), byTarget, startsOn, endsOn)
 }

@@ -964,4 +964,6 @@
     <string name="msg_0962" formatted="false">"Das beschädigte Original bleibt erhalten. Kalenderzuordnungen, Verbindungen und Termine werden nicht wiederhergestellt."</string>
     <string name="msg_0963" formatted="false">"Lesbaren Stand wiederherstellen"</string>
     <string name="msg_0964" formatted="false">"Original behalten und nur lesbare Daten lokal wiederherstellen. Keine Kalenderänderungen."</string>
+    <string name="msg_0965" formatted="false">"Das Ziel hat sich geändert. Bitte die Unterschiede vor der Bestätigung erneut prüfen."</string>
+    <string name="msg_0966" formatted="false">" · Fehlgeschlagen {0} · Zu prüfen {1}"</string>
 </resources>

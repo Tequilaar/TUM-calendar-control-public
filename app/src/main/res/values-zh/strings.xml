@@ -964,4 +964,6 @@
     <string name="msg_0962" formatted="false">"会保留损坏的原文。此备份无法恢复日历映射、连接配置或日历中的事件。"</string>
     <string name="msg_0963" formatted="false">"恢复可读取的快照"</string>
     <string name="msg_0964" formatted="false">"保留原始资料，只在本机恢复可读取的部分，不改动日历。"</string>
+    <string name="msg_0965" formatted="false">"目标发生变化，请重新核对差异后确认。"</string>
+    <string name="msg_0966" formatted="false">" · 失败 {0} · 待核实 {1}"</string>
 </resources>

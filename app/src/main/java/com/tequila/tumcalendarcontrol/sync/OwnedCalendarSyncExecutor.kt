@@ -63,6 +63,7 @@ data class ManagedCleanupSummary(
     val alreadyAbsentCount: Int,
     val failedCount: Int,
     val remainingManagedCount: Int?,
+    val unverifiedCount: Int = 0,
 )
 
 /** Bereinigte Fehlerklassen ermöglichen sichere Wiederaufnahme; keine HTTP-Antworten, Token oder Konten speichern. */
@@ -84,6 +85,7 @@ data class TargetSyncResult(
     val failedCount: Int = 0,
     /** Wegen Anhaltens nicht bearbeitete Termine; eine erneute Ausgabe setzt dort fort. */
     val skippedCount: Int = 0,
+    val unverifiedCount: Int = 0,
 )
 
 /** Bereinigungsbereich separat wählen; normale Ausgabe erzeugt ihn niemals. */
@@ -92,6 +94,8 @@ sealed interface ManagedEventCleanupScope {
     data class SelectedIdentities(
         val identities: Set<ManagedEventIdentity>,
         val byTarget: Map<OutputTarget, Set<ManagedEventIdentity>> = emptyMap(),
+        val startsOn: java.time.LocalDate? = null,
+        val endsOn: java.time.LocalDate? = null,
     ) : ManagedEventCleanupScope {
         fun forTarget(target: OutputTarget): Set<ManagedEventIdentity> = if (byTarget.isEmpty()) identities else byTarget[target].orEmpty()
     }
@@ -160,80 +164,17 @@ class OwnedCalendarSyncExecutor(private val planner: SyncDiffPlanner = SyncDiffP
         )
     }
 
-    /** Nur separater Bereinigungspfad. Vollständig: auch alte App-markierte Termine ohne Zuordnung entfernen. Präzise: nur gewählte UID/Originalinstanz prüfen. Nie nach Titel, Zeit oder Ort raten. */
+    /** Die normale Ausgabe kennt diesen gesondert bestätigten Löschpfad nicht. */
     fun rollback(
         calendar: OwnedCalendarRef,
         storedMappings: List<StoredEventMapping>,
         gateway: OwnedCalendarGateway,
         scope: ManagedEventCleanupScope = ManagedEventCleanupScope.AllManagedEvents,
-    ): TargetSyncResult {
-        if (storedMappings.ambiguousFor(calendar) || !gateway.verifyOwnership(calendar)) return TargetSyncResult(calendar.target, storedMappings, emptyList(), message(101))
-        val targetMappings = storedMappings.filter { it.belongsTo(calendar) }
-        val otherMappings = storedMappings.filterNot { it.belongsTo(calendar) }
-        val selectedMappings = when (scope) {
-            ManagedEventCleanupScope.AllManagedEvents -> targetMappings
-            is ManagedEventCleanupScope.SelectedIdentities -> targetMappings.filter { it.identity in scope.forTarget(calendar.target) }
-        }
-        val recoveredIds = when (scope) {
-            ManagedEventCleanupScope.AllManagedEvents -> gateway.findAllManagedEventIds(calendar)
-            is ManagedEventCleanupScope.SelectedIdentities -> scope.forTarget(calendar.target).flatMap { gateway.findEventIdsByIdentity(calendar, it) }
-        }
-        // Veraltete Zuordnung erlaubt kein Löschen; nur jetzt im eigenen Ziel gefundene App-markierte Termine löschen.
-        val mappedIds = selectedMappings.map(StoredEventMapping::targetEventId)
-        val idsToRemove = recoveredIds.distinct()
-        var removedNowCount = 0
-        var alreadyAbsentCount = mappedIds.distinct().count { it !in recoveredIds }
-        val failedIds = mutableSetOf<String>()
-        idsToRemove.forEach { id ->
-            when (runCatching { gateway.remove(calendar, id) }.getOrElse { failedIds += id; null }) {
-                ManagedEventRemovalOutcome.REMOVED_NOW -> removedNowCount += 1
-                ManagedEventRemovalOutcome.ALREADY_ABSENT -> alreadyAbsentCount += 1
-                null -> Unit
-            }
-        }
-        val remainingIds = runCatching {
-            when (scope) {
-                ManagedEventCleanupScope.AllManagedEvents -> gateway.findAllManagedEventIds(calendar)
-                is ManagedEventCleanupScope.SelectedIdentities -> scope.forTarget(calendar.target).flatMap { gateway.findEventIdsByIdentity(calendar, it) }
-            }.toSet()
-        }.getOrNull()
-        val completedMappedIds = selectedMappings.map(StoredEventMapping::targetEventId).filter { id ->
-            id !in failedIds && (remainingIds == null || id !in remainingIds)
-        }.toSet()
-        val changes = selectedMappings
-            .filter { it.targetEventId in completedMappedIds }
-            .map { SyncChange(SyncChangeType.REMOVE, it.identity, it.targetEventId) }
-        val retainedMappings = targetMappings.filterNot { mapping ->
-            mapping in selectedMappings && mapping.targetEventId in completedMappedIds
-        }
-        val summary = ManagedCleanupSummary(
-            mappedCandidateCount = mappedIds.size,
-            recoveredCandidateCount = recoveredIds.toSet().count { it !in mappedIds },
-            requestedCount = (mappedIds + recoveredIds).distinct().size,
-            removedNowCount = removedNowCount,
-            alreadyAbsentCount = alreadyAbsentCount,
-            failedCount = failedIds.size,
-            remainingManagedCount = remainingIds?.size,
-        )
-        val verificationFailed = remainingIds == null
-        val failureSummary = when {
-            failedIds.isNotEmpty() -> message(102, (calendar.target.safeLabel()), (failedIds.size))
-            verificationFailed -> message(103, (calendar.target.safeLabel()))
-            remainingIds.isNotEmpty() -> message(104, (calendar.target.safeLabel()), (remainingIds.size))
-            else -> null
-        }
-        return TargetSyncResult(
-            target = calendar.target,
-            mappings = otherMappings + retainedMappings,
-            changes = changes,
-            failureSummary = failureSummary,
-            recoveredRemovalCount = recoveredIds.toSet().count { it !in mappedIds && it !in failedIds && (remainingIds == null || it !in remainingIds) },
-            cleanupSummary = summary,
-        )
-    }
+        expected: CleanupInventory? = null,
+    ): TargetSyncResult = VerifiedCleanup.run(calendar, storedMappings, gateway, scope, expected)
 }
 
-private fun OutputTarget.safeLabel(): String = when (this) {
+internal fun OutputTarget.safeLabel(): String = when (this) {
     OutputTarget.LOCAL_CALENDAR -> message(89)
     OutputTarget.GOOGLE_CALENDAR -> message(90)
 }

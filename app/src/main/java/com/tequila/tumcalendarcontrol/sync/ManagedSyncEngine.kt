@@ -51,7 +51,8 @@ private fun ManagedCleanupSummary.toUserSummary(target: OutputTarget): String {
         OutputTarget.GOOGLE_CALENDAR -> message(90)
     }
     val remaining = remainingManagedCount?.let { message(93, (it)) } ?: message(94)
-    return message(95, (label), (requestedCount), (removedNowCount), (alreadyAbsentCount), (remaining))
+    val totals = message(95, label, requestedCount, removedNowCount, alreadyAbsentCount, remaining)
+    return if (unverifiedCount + failedCount == 0) totals else concatenateMessages(totals, message(966, failedCount, unverifiedCount))
 }
 
 class ManagedSyncEngine(
