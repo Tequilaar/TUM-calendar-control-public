@@ -2,7 +2,7 @@
 
 Vor der Lokalisierung am 11.10.2026 enthielten **145 versionierte Textdateien** insgesamt **1.804 Zeilen mit chinesischen Zeichen**. Ignorierte lokale Audits, Caches und Buildartefakte sind ausgeschlossen. Binäre Bilder werden separat behandelt; die vorhandenen Testbilder enthalten teilweise chinesische Oberfläche.
 
-Die Liste dokumentiert den Ausgangszustand, keinen offenen Übersetzungsbedarf. Die bewusst erhaltenen Fälle erklärt [Lokalisierung](LOKALISIERUNG.md).
+Die Tabellen dokumentieren die damalige Umstellung. Alle darin genannten Dateipfade beziehen sich auf den [öffentlichen Stand e007d36](https://github.com/Tequilaar/TUM-calendar-control-public/tree/e007d367b4e11708cee56d63d980d5f7457857f1). Einige Dateien wurden später aufgeteilt oder entfernt. Die aktuelle Teilnahmeentscheidung liegt in [SyncRuleResolver.kt](../app/src/main/java/com/tequila/tumcalendarcontrol/sync/SyncRuleResolver.kt). Die bewusst erhaltenen Texte erklärt [Lokalisierung](LOKALISIERUNG.md).
 
 | Datei | Betroffene Zeilen vorher |
 | --- | ---: |
@@ -154,7 +154,7 @@ Die Liste dokumentiert den Ausgangszustand, keinen offenen Übersetzungsbedarf. 
 
 ## Erhaltener Bestand nach der Umstellung
 
-Nach der Umstellung enthalten **44 Textdateien** noch chinesische Zeichen. Es gibt keine chinesischen Kotlin-, Gradle- oder XML-Kommentare mehr. Sprachressourcen, verbindliche Regeln, Kompatibilitätskonstanten und synthetische Tests bleiben bewusst erhalten.
+Unmittelbar nach der Umstellung enthielten **44 Textdateien** noch chinesische Zeichen. Damals waren die chinesischen Kotlin-, Gradle- und XML-Kommentare übersetzt. Sprachressourcen, verbindliche Regeln, Kompatibilitätskonstanten und synthetische Tests bleiben bewusst erhalten.
 
 | Datei | Grund |
 | --- | --- |
