@@ -1,6 +1,6 @@
 /*
  * Aufgabe: Aktionen des CalendarControlState zur Sicherung der Teilnahmeregeln und eigenen Termine (Export-/Importabsicht,
- *   Entwurf, Bestätigung; aus CalendarControlState ausgelagert, Verhalten unverändert).
+ *   Entwurf, Revisionskontrolle und Bestätigung).
  * Ein-/Ausgabe: Nutzerabsichten und SAF-Ergebnisse -> Entwurf, Regelbestand, Rückmeldungen.
  * Nebenwirkungen: Nur über commitUserData (private Präferenzen); Dateizugriff führt CalendarControlApp aus.
  * Nicht zuständig: Kodierung der Sicherung (RuleLedgerBackupCodec), Dateiauswahl oder Darstellung.

@@ -489,7 +489,7 @@
     <string name="msg_0485" formatted="false">"显示地址（仅本次输入）"</string>
     <string name="msg_0486" formatted="false">"显示地址"</string>
     <string name="msg_0487" formatted="false">"备份出席规则与校园事项"</string>
-    <string name="msg_0488" formatted="false">"包含 UID 级及课程组级出席规则、手动校园事项；不包含收藏、显示改名、课程地址、Google 登录、日历或已写入日程。"</string>
+    <string name="msg_0488" formatted="false">"包含课程及课程组出席规则和手动事项，不含日历、事件映射、连接凭据、收藏和显示设置。新导出的 v3 文件未加密，旧版应用无法导入。"</string>
     <string name="msg_0489" formatted="false">"当前保存的内容"</string>
     <string name="msg_0490" formatted="false">"{0} 条出席设置 · {1} 条校园事项"</string>
     <string name="msg_0491" formatted="false">"导出出席规则与事项"</string>

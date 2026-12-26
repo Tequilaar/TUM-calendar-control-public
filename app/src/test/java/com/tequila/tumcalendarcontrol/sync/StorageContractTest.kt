@@ -69,7 +69,8 @@ class StorageContractTest {
         val backup = RuleLedgerBackupCodec.decode("tum-calendar-rule-backup-v1\n$rows")!!
         assertEquals(ledger.rules, backup.rules)
         assertEquals(ledger.manualEvents, backup.manualEvents)
-        assertEquals("tum-calendar-rule-backup-v2\nv2\n$rule\n$item", RuleLedgerBackupCodec.encode(ledger))
+        assertEquals(backup, RuleLedgerBackupCodec.decode("tum-calendar-rule-backup-v2\nv2\n$rule\n$item"))
+        assertEquals("tum-calendar-rule-backup-v3\ncrc32|1cb829b7\nv2\n$rule\n$item", RuleLedgerBackupCodec.encode(ledger))
         val old = RuleLedgerCodec.decode("v1\np|LOCAL_CALENDAR|dWlk|YQ|ZQ|Zg").mappings.single()
         assertEquals(null, old.calendarId)
         assertEquals(ManagedEventIdentity("uid", "a"), old.identity)

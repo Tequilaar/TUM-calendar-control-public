@@ -489,7 +489,7 @@
     <string name="msg_0485" formatted="false">"Show URL (new input only)"</string>
     <string name="msg_0486" formatted="false">"Show URL"</string>
     <string name="msg_0487" formatted="false">"Back up attendance rules &amp; campus events"</string>
-    <string name="msg_0488" formatted="false">"Includes UID and group attendance rules and manual campus events. Excludes favorites, display names, URLs, Google sign-in, calendars and written events."</string>
+    <string name="msg_0488" formatted="false">"Includes course and group rules and manual events. Excludes calendars, event mappings, credentials, favorites and display settings. New v3 files are unencrypted. Older apps cannot import them."</string>
     <string name="msg_0489" formatted="false">"Saved contents"</string>
     <string name="msg_0490" formatted="false">"{0} attendance settings · {1} campus events"</string>
     <string name="msg_0491" formatted="false">"Export rules &amp; events"</string>

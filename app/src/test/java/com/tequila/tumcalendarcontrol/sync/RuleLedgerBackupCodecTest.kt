@@ -46,6 +46,38 @@ class RuleLedgerBackupCodecTest {
         assertNull(RuleLedgerBackupCodec.decode(unsafe))
     }
 
+    @Test fun checksumDetectsWholeRowLossAndValidButAlteredFields() {
+        val rules = listOf("a", "b").map { SyncRule(it, false, AttendanceState.MUST_ATTEND) }
+        val text = RuleLedgerBackupCodec.encode(RuleLedger(rules = rules))
+        assertEquals(rules, RuleLedgerBackupCodec.decode(text)!!.rules)
+        assertEquals(rules, RuleLedgerBackupCodec.decode("\uFEFF" + text.replace("\n", "\r\n"))!!.rules)
+        assertNull(RuleLedgerBackupCodec.decode(text.substringBeforeLast('\n')))
+        assertNull(RuleLedgerBackupCodec.decode(text.replace("false", "true")))
+        assertNull(RuleLedgerBackupCodec.decode(text.replace("crc32|", "crc32|0")))
+        assertNull(RuleLedgerBackupCodec.decode(text.replace("v3\n", "v2\n")))
+    }
+
+    @Test fun noSilentReplacementForDuplicateOrEmptyOverrides() {
+        val base = "v2\nr|dWlk|true|MUST_ATTEND|\ng|a|"
+        listOf("f|dWlk|2026-03-01", "t|dWlk|2026-03-01T10:00:00Z", "i|dWlk|Yg",
+            "gf|a|2026-03-01", "gt|a|2026-03-01T10:00:00Z").forEach { child ->
+            val single = "$base\n$child|MUST_ATTEND"
+            assertEquals(StorageStatus.READY, RuleLedgerCodec.read(single).status)
+            val repeated = "$single\n$child|CHOOSE_TO_ATTEND"
+            assertEquals(StorageStatus.DAMAGED, RuleLedgerCodec.read(repeated).status)
+            assertNull(RuleLedgerBackupCodec.decode("tum-calendar-rule-backup-v2\n$repeated"))
+        }
+        assertNull(RuleLedgerCodec.decodeOrNull("$base\ni|dWlk||MUST_ATTEND"))
+        val summary = "\ns|2026-03-01T10:00:00Z|1|0|0|0||"
+        assertNull(RuleLedgerCodec.decodeOrNull(base + summary + summary))
+    }
+
+    @Test fun unfamiliarEnumNamesAreIncompatible() {
+        listOf("r|dWlk|true|OTHER|", "g|a|OTHER", "p|OTHER|dWlk|Yg|ZQ|Zg").forEach {
+            assertEquals(StorageStatus.UNSUPPORTED, RuleLedgerCodec.read("v2\n$it").status)
+        }
+    }
+
     @Test fun `旧版备份头仍可安全导入`() {
         val old = "tum-calendar-rule-backup-v1\nv1\nr|dWlk|true|MUST_ATTEND|"
         assertEquals("uid", RuleLedgerBackupCodec.decode(old)!!.rules.single().sourceUid)

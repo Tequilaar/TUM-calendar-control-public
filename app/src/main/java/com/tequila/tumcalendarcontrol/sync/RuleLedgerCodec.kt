@@ -65,7 +65,30 @@ object RuleLedgerCodec {
         }
     }
 
+    private fun attendance(name: String): AttendanceState =
+        AttendanceState.entries.firstOrNull { it.name == name } ?: throw StorageBlocked(StorageStatus.UNSUPPORTED)
+
+    /** Widersprüchliche Unterzeilen dürfen einander nicht überschreiben. Pro Schlüssel nur einmal einfügen. */
+    private class Overrides {
+        val dates = mutableMapOf<LocalDate, AttendanceState>()
+        val times = mutableMapOf<Instant, AttendanceState>()
+        val instances = mutableMapOf<String, AttendanceState>()
+
+        fun add(row: List<String>) {
+            val state = attendance(row[3])
+            val old = when (row[0]) {
+                "f", "gf" -> dates.put(LocalDate.parse(row[2]), state)
+                "t", "gt" -> times.put(Instant.parse(row[2]), state)
+                "i" -> instances.put(unpack(row[2]).also { require(it.isNotBlank()) }, state)
+                else -> throw StorageBlocked(StorageStatus.UNSUPPORTED)
+            }
+            require(old == null)
+        }
+    }
+
     private fun parse(lines: List<String>): RuleLedger {
+        val bySource = mutableMapOf<String, Overrides>()
+        val byGroup = mutableMapOf<String, Overrides>()
         val rules = linkedMapOf<String, SyncRule>()
         val groupRules = linkedMapOf<String, GroupAttendanceRule>()
         val manualEvents = mutableListOf<ManualScheduleItem>()
@@ -88,19 +111,24 @@ object RuleLedgerCodec {
                 "r" -> {
                     val uid = unpack(fields[1])
                     require(uid.isNotBlank() && uid !in rules)
-                    rules[uid] = SyncRule(uid, fields[2].toBooleanStrict(), AttendanceState.valueOf(fields[3]), fields[4].ifBlank { null }?.let(LocalDate::parse))
+                    rules[uid] = SyncRule(uid, fields[2].toBooleanStrict(), attendance(fields[3]), fields[4].ifBlank { null }?.let(LocalDate::parse))
                 }
-                "f" -> { val uid = unpack(fields[1]); rules[uid] = rules.getValue(uid).copy(futureStateOverrides = rules.getValue(uid).futureStateOverrides + (LocalDate.parse(fields[2]) to AttendanceState.valueOf(fields[3]))) }
-                "i" -> { val uid = unpack(fields[1]); rules[uid] = rules.getValue(uid).copy(instanceOverrides = rules.getValue(uid).instanceOverrides + (unpack(fields[2]) to AttendanceState.valueOf(fields[3]))) }
-                "t" -> { val uid = unpack(fields[1]); rules[uid] = rules.getValue(uid).copy(futureInstantOverrides = rules.getValue(uid).futureInstantOverrides + (Instant.parse(fields[2]) to AttendanceState.valueOf(fields[3]))) }
+                "f", "i", "t" -> {
+                    val uid = unpack(fields[1])
+                    require(uid in rules)
+                    bySource.getOrPut(uid) { Overrides() }.add(fields)
+                }
                 "g" -> {
                     require(fields[1] !in groupRules)
-                    groupRules[fields[1]] = GroupAttendanceRule(fields[1], fields.getOrNull(2)?.ifBlank { null }?.let(AttendanceState::valueOf))
+                    groupRules[fields[1]] = GroupAttendanceRule(fields[1], fields.getOrNull(2)?.ifBlank { null }?.let(::attendance))
                 }
-                "gf" -> { val key = fields[1]; groupRules[key] = groupRules.getValue(key).copy(futureStateOverrides = groupRules.getValue(key).futureStateOverrides + (LocalDate.parse(fields[2]) to AttendanceState.valueOf(fields[3]))) }
-                "gt" -> { val key = fields[1]; groupRules[key] = groupRules.getValue(key).copy(futureInstantOverrides = groupRules.getValue(key).futureInstantOverrides + (Instant.parse(fields[2]) to AttendanceState.valueOf(fields[3]))) }
+                "gf", "gt" -> {
+                    val key = fields[1]
+                    require(key in groupRules)
+                    byGroup.getOrPut(key) { Overrides() }.add(fields)
+                }
                 "m" -> manualEvents += ManualScheduleItem(
-                    unpack(fields[1]), unpack(fields[2]), Instant.parse(fields[3]), Instant.parse(fields[4]), AttendanceState.valueOf(fields[5]),
+                    unpack(fields[1]), unpack(fields[2]), Instant.parse(fields[3]), Instant.parse(fields[4]), attendance(fields[5]),
                     // Sechs Felder sind das alte Format. Ein unbekannter siebter Wert darf nie verloren gehen.
                     if (fields.size == 6) ManualEventKind.NORMAL else ManualEventKind.entries.firstOrNull { it.name == fields[6] }
                         ?: throw StorageBlocked(StorageStatus.UNSUPPORTED),
@@ -109,24 +137,40 @@ object RuleLedgerCodec {
                     val identity = ManagedEventIdentity(unpack(fields[2]), unpack(fields[3]))
                     require(identity.sourceUid.isNotBlank() && identity.instanceKey.isNotBlank() && unpack(fields[4]).isNotBlank())
                     if (fields.size == 12 && fields[8].isBlank()) require(fields.drop(7).all(String::isEmpty))
-                    val event = if (!fields.getOrNull(8).isNullOrBlank()) DesiredCalendarEvent(identity, unpack(fields[7]), Instant.parse(fields[8]), Instant.parse(fields[9]), AttendanceState.valueOf(fields[10]), unpack(fields[11])) else null
-                    mappings += StoredEventMapping(OutputTarget.valueOf(fields[1]), identity, unpack(fields[4]), unpack(fields[5]), fields.getOrNull(6)?.let(::unpack)?.ifBlank { null }, event)
+                    val event = if (!fields.getOrNull(8).isNullOrBlank()) DesiredCalendarEvent(identity, unpack(fields[7]), Instant.parse(fields[8]), Instant.parse(fields[9]), attendance(fields[10]), unpack(fields[11])) else null
+                    val target = OutputTarget.entries.find { it.name == fields[1] }
+                        ?: throw StorageBlocked(StorageStatus.UNSUPPORTED)
+                    mappings += StoredEventMapping(target, identity, unpack(fields[4]), unpack(fields[5]), fields.getOrNull(6)?.let(::unpack)?.ifBlank { null }, event)
                 }
-                "s" -> summary = SyncRunSummary(
-                    Instant.parse(fields[1]),
-                    fields[2].toInt(),
-                    fields[3].toInt(),
-                    fields[4].toInt(),
-                    fields[5].toInt(),
-                    unpack(fields[6]).ifBlank { null },
-                    fields.getOrNull(7)?.let(::unpack)?.ifBlank { null },
-                )
+                "s" -> {
+                    require(summary == null)
+                    summary = SyncRunSummary(
+                        Instant.parse(fields[1]),
+                        fields[2].toInt(),
+                        fields[3].toInt(),
+                        fields[4].toInt(),
+                        fields[5].toInt(),
+                        unpack(fields[6]).ifBlank { null },
+                        fields.getOrNull(7)?.let(::unpack)?.ifBlank { null },
+                    )
+                }
                 else -> error(message(120))
             }
         }
         require(manualEvents.all { it.id.isNotBlank() && it.endsAt > it.startsAt })
         require(manualEvents.distinctBy { it.id }.size == manualEvents.size)
         require(mappings.distinctBy { Triple(it.target, it.calendarId, it.identity) }.size == mappings.size)
+        // Erst nach vollständiger Prüfung materialisieren, auch bei vielen Ausnahmen pro Regel.
+        bySource.forEach { (key, values) ->
+            rules[key] = rules.getValue(key).copy(
+                futureStateOverrides = values.dates, futureInstantOverrides = values.times, instanceOverrides = values.instances,
+            )
+        }
+        byGroup.forEach { (key, values) ->
+            groupRules[key] = groupRules.getValue(key).copy(
+                futureStateOverrides = values.dates, futureInstantOverrides = values.times,
+            )
+        }
         return RuleLedger(rules.values.toList(), manualEvents, mappings, summary, groupRules.values.toList())
     }
 

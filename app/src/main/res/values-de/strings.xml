@@ -489,7 +489,7 @@
     <string name="msg_0485" formatted="false">"Adresse anzeigen (nur neue Eingabe)"</string>
     <string name="msg_0486" formatted="false">"Adresse anzeigen"</string>
     <string name="msg_0487" formatted="false">"Teilnahmeregeln &amp; Campustermine sichern"</string>
-    <string name="msg_0488" formatted="false">"Enthält UID- und Gruppenregeln sowie eigene Campustermine. Ohne Favoriten, Anzeigenamen, Kursadressen, Google-Anmeldung, Kalender oder geschriebene Termine."</string>
+    <string name="msg_0488" formatted="false">"Enthält Kurs- und Gruppenregeln sowie eigene Termine. Ohne Kalender, Zuordnungen, Zugangsdaten, Favoriten und Anzeigeoptionen. Neue v3-Dateien sind unverschlüsselt und erfordern eine aktuelle App."</string>
     <string name="msg_0489" formatted="false">"Gespeicherter Inhalt"</string>
     <string name="msg_0490" formatted="false">"{0} Teilnahmeregeln · {1} Campustermine"</string>
     <string name="msg_0491" formatted="false">"Regeln &amp; Termine exportieren"</string>
