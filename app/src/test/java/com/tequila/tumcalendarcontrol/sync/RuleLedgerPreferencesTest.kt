@@ -118,4 +118,65 @@ class RuleLedgerPreferencesTest {
         assertEquals(listOf(rule), preferences.load().rules)
         assertEquals(listOf(mapping), preferences.load().mappings)
     }
+
+    private fun mapping(id: String) = StoredEventMapping(
+        OutputTarget.LOCAL_CALENDAR, ManagedEventIdentity("course", id), "event-$id", "fixture", "calendar",
+    )
+
+    @Test fun previousCheckpointCannotHideForeignChangesOrMutationsOfTheInputList() {
+        val first = listOf(mapping("a"))
+        val input = first.toMutableList()
+        preferences.checkpointIfCurrent(emptyList(), input)
+        input.add(mapping("b"))
+        org.junit.Assert.assertThrows(StorageBlocked::class.java) {
+            preferences.checkpointIfCurrent(input, emptyList())
+        }
+        val other = RuleLedgerPreferences(context)
+        val changed = RuleLedger(rules = listOf(SyncRule("new", false, AttendanceState.MUST_ATTEND)), mappings = first)
+        assertTrue(other.save(changed))
+        preferences.checkpointIfCurrent(first, input)
+        assertEquals(changed.rules, other.load().rules)
+        assertTrue(other.save(changed))
+        org.junit.Assert.assertThrows(StorageBlocked::class.java) {
+            preferences.checkpointIfCurrent(input, emptyList())
+        }
+        assertEquals(changed, other.load())
+    }
+
+    @Test fun previousCheckpointNeverHidesDamagedDataOrPendingEdits() {
+        val first = listOf(mapping("a"))
+        preferences.checkpointIfCurrent(emptyList(), first)
+        val original = raw.getString(key, null)
+        fun blocked() {
+            org.junit.Assert.assertThrows(StorageBlocked::class.java) {
+                preferences.checkpointIfCurrent(first, listOf(mapping("b")))
+            }
+        }
+        raw.edit().putString("future", "extra").commit()
+        blocked()
+        raw.edit().remove("future").putString(key, "v99").commit()
+        blocked()
+        assertEquals("v99", raw.getString(key, null))
+        raw.edit().putString(key, original).putString("pending_ticket_v1", "fixture").commit()
+        blocked()
+        val pending = RuleLedger(rules = listOf(SyncRule("edited", false, AttendanceState.MUST_ATTEND)), mappings = first)
+        raw.edit().putString("pending_ledger_v1", RuleLedgerCodec.encode(pending)).commit()
+        val receipts = context.getSharedPreferences("course_overrides", Context.MODE_PRIVATE)
+        receipts.edit().putString("ledger_receipt_v1", "fixture").commit()
+        preferences.checkpointIfCurrent(first, listOf(mapping("b")))
+        assertEquals(pending.rules, RuleLedgerPreferences(context).load().rules)
+    }
+
+    @Test fun changedOrderStillComparesThePersistedRepresentationAndRejectsDuplicateKeys() {
+        val original = listOf(mapping("b"), mapping("a"))
+        preferences.checkpointIfCurrent(emptyList(), original)
+        val reordered = original.reversed()
+        val duplicate = reordered + mapping("a")
+        org.junit.Assert.assertThrows(StorageBlocked::class.java) {
+            preferences.checkpointIfCurrent(reordered, duplicate)
+        }
+        assertEquals(reordered, preferences.load().mappings)
+        preferences.checkpointIfCurrent(reordered, reordered + mapping("c"))
+        assertEquals(3, RuleLedgerPreferences(context).load().mappings.size)
+    }
 }

@@ -1,7 +1,7 @@
 /*
  * Aufgabe: Regelbestand mit gesperrten Fehlerzuständen und versionssicherem Schreiben verwalten.
  * Ein-/Ausgabe: private Präferenzen und fachliche Änderungen -> geprüfter Bestand oder Fehler.
- * Nebenwirkungen: synchronisierte lokale Commits und Rückfallkopien vor v1- bzw. v3-Umstellung.
+ * Nebenwirkungen: synchronisierte lokale Commits und Rückfallkopien bei Formatwechseln bis v4.
  * Nicht zuständig: Gerätedaten exportieren, Kalenderzugriff oder automatische Wiederherstellung.
  */
 package com.tequila.tumcalendarcontrol.sync
@@ -16,6 +16,11 @@ class RuleLedgerPreferences(context: Context) {
 
     private data class Revision(val business: String, val receipt: String?)
     private var editing: Revision? = null
+
+    // Nur innerhalb derselben Schreibfolge wiederverwenden. Der geprüfte Zustand wird nie
+    // herausgegeben, die Aufruferliste separat kopiert (Speicherreihenfolge kann abweichen).
+    private data class Checkpoint(val text: String, val checked: RuleLedger, val input: List<StoredEventMapping>)
+    private var lastCheckpoint: Checkpoint? = null
 
     private fun revision(ledger: RuleLedger, receipt: String? = receipts.getString(RECEIPT, null)) =
         Revision(RuleLedgerCodec.encode(ledger.copy(mappings = emptyList(), lastSummary = null)), receipt)
@@ -38,7 +43,10 @@ class RuleLedgerPreferences(context: Context) {
     }
 
     /** Nach Prozessende gilt der vorgemerkte Stand genau dann, wenn die zweite Datei ihn quittiert hat. */
-    internal fun read(): StorageRead<RuleLedger> = synchronized(LOCK) {
+    internal fun read(): StorageRead<RuleLedger> = synchronized(LOCK) { readUnlocked() }
+
+    /** Auch bei identischem Nutztext unbekannte Schlüssel und laufende Transaktionen prüfen. */
+    private fun readUnlocked(previous: Checkpoint? = null): StorageRead<RuleLedger> =
         storageRead {
             val keys = preferences.all.keys
             if (keys.any { it !in KNOWN_KEYS && !it.startsWith("recovery_v1_") }) {
@@ -47,7 +55,11 @@ class RuleLedgerPreferences(context: Context) {
             if (KEY_DATA !in keys && keys.any { it == V1_COPY || it == PRE_SINGLE_COPY || it == PRE_CONFIRMATION_COPY || it.startsWith("recovery_v1_") }) {
                 return@storageRead StorageRead.failed(StorageStatus.DAMAGED)
             }
-            val current = RuleLedgerCodec.read(preferences.getString(KEY_DATA, null))
+            val raw = preferences.getString(KEY_DATA, null)
+            if (previous != null && previous.text == raw && PENDING !in keys && TICKET !in keys) {
+                return@storageRead StorageRead.valid(previous.checked, previous.checked == RuleLedger())
+            }
+            val current = RuleLedgerCodec.read(raw)
             if (current.value == null) return@storageRead current
             val pending = preferences.getString(PENDING, null)
             val ticket = preferences.getString(TICKET, null)
@@ -56,7 +68,6 @@ class RuleLedgerPreferences(context: Context) {
             val candidate = RuleLedgerCodec.read(pending)
             if (candidate.value == null || ticket == receipts.getString(RECEIPT, null)) candidate else current
         }
-    }
 
     fun load(): RuleLedger = read().required()
 
@@ -113,10 +124,16 @@ class RuleLedgerPreferences(context: Context) {
 
     /** Konflikte zwischen Vorgangsstart und dem nächsten Prüfpunkt dürfen keine fremden Zuordnungen überschreiben. */
     internal fun checkpointIfCurrent(expected: List<StoredEventMapping>, next: List<StoredEventMapping>) = synchronized(LOCK) {
-        val current = load()
+        val previous = lastCheckpoint
+        val current = readUnlocked(previous).required()
+        // Nur der bytegleiche letzte Prüfpunkt mit derselben Eingabe spart den erneuten Vergleich.
+        // Bei anderer Reihenfolge oder externer Bearbeitung gilt weiter die kanonische Darstellung.
+        val known = previous != null && current === previous.checked && expected == previous.input
         fun encoded(items: List<StoredEventMapping>) = RuleLedgerCodec.encode(RuleLedger(mappings = items))
-        if (encoded(current.mappings) != encoded(expected) ||
-            (next !== expected && !saveUnlocked(current.copy(mappings = next)))) throw StorageBlocked(StorageStatus.UNAVAILABLE)
+        if (!known && encoded(current.mappings) != encoded(expected)) throw StorageBlocked(StorageStatus.UNAVAILABLE)
+        if (next !== expected && !writeValidated(current.copy(mappings = next.toList()), checkpoint = true)) {
+            throw StorageBlocked(StorageStatus.UNAVAILABLE)
+        }
     }
 
     /** Nach erfolgreichem externem Schritt keine Regeln aus älteren Arbeitsspeicherkopien speichern. */
@@ -139,9 +156,13 @@ class RuleLedgerPreferences(context: Context) {
     }
 
     /** Validierung auch im letzten Schreibpfad. Die erste v1-Kopie bleibt bei Wiederholung erhalten. */
-    private fun saveUnlocked(ledger: RuleLedger): Boolean = runCatching {
+    private fun saveUnlocked(ledger: RuleLedger): Boolean =
+        readUnlocked().value != null && writeValidated(ledger, checkpoint = false)
+
+    /** Nur unter LOCK nach erfolgreichem Lesen. Jeden neuen Stand vollständig gegenlesen und synchron sichern. */
+    private fun writeValidated(ledger: RuleLedger, checkpoint: Boolean): Boolean = runCatching {
+        lastCheckpoint = null
         val raw = preferences.getString(KEY_DATA, null)
-        if (read().value == null) return false
         val encoded = RuleLedgerCodec.encode(ledger)
         val checked = RuleLedgerCodec.decodeOrNull(encoded) ?: return false
         if (RuleLedgerCodec.encode(checked) != encoded) return false
@@ -154,7 +175,10 @@ class RuleLedgerPreferences(context: Context) {
         val oldPending = preferences.getString(PENDING, null)
         val oldTicket = preferences.getString(TICKET, null)
         val update = preferences.edit().putString(KEY_DATA, encoded).remove(PENDING).remove(TICKET)
-        if (runCatching { update.commit() }.getOrDefault(false)) return true
+        if (runCatching { update.commit() }.getOrDefault(false)) {
+            if (checkpoint) lastCheckpoint = Checkpoint(encoded, checked, ledger.mappings)
+            return true
+        }
         preferences.edit().putString(KEY_DATA, raw).putString(PENDING, oldPending).putString(TICKET, oldTicket).commit()
         false
     }.getOrDefault(false)
