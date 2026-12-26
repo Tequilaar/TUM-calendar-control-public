@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Aufgabe: Vor dem öffentlichen Push alle neu erreichbaren Commits prüfen.
+Ein-/Ausgabe: Remote und Git-Ref-Zeilen -> Exitstatus und bereinigter Grund.
+Nebenwirkungen: nur lokale Git-Lesezugriffe, keine Datenübertragung oder Konfiguration.
+Nicht zuständig: Freigabe der Hauptlinie, manuelle Sichtprüfung und Binärinhalte.
+"""
+import os
+import re
+import subprocess
+import sys
+
+PUBLIC = "https://github.com/Tequilaar/TUM-calendar-control-public.git"
+NOREPLY = re.compile(rb"[\w.+-]+@users\.noreply\.github\.com", re.I)
+ADDRESS = re.compile(rb"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PRIVATE_PATH = re.compile(
+    r"(^|/)(\.local-audit|\.gradle|\.kotlin|\.idea|build|out|\.env(?:\..*)?|"
+    r"local\.properties|secrets\.properties|private-config\.properties|google-services\.json|"
+    r".*(?:执行计划|实施计划|审计计划|验证计划|CLAUDE_HANDOFF).*\.md)(/|$)"
+    r"|\.(?:jks|keystore|p12|pfx|pem|apk|aab|ics|ical|log)$", re.I,
+)
+PRIVATE_CONTENT = re.compile(
+    rb"-----BEGIN (?:[\w ]+ )?PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|ya29\.|AIza)[\w.-]{16,}"
+    rb"|(?:https?|webcal)://[^\s\"<>]*(?:private-[\w-]{8,}|(?:token|secret|key)=[\w-]{8,})"
+    rb"|(?:password|client_secret|refresh_token|access_token|storePassword|keyPassword)\s*[:=]\s*['\"]?[\w./+-]{8,}"
+    rb"|/(?:Users|home)/[^/\s]+/|[\w.-]+@group\.calendar\.google\.com", re.I,
+)
+
+
+def git(*args):
+    return subprocess.check_output(
+        ["git", "--no-replace-objects", *args], stderr=subprocess.DEVNULL,
+        env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
+    )
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def check_text(data):
+    require(not PRIVATE_CONTENT.search(data), "Mögliche private Daten")
+    for address in ADDRESS.findall(data):
+        # Nur veröffentlichbare Identitäten und reservierte synthetische Testdomänen.
+        domain = address.split(b"@")[-1].lower()
+        require(NOREPLY.fullmatch(address) or domain.endswith((b".test", b".invalid", b".example")),
+                "E-Mail-Adresse prüfen")
+
+
+def check_commit(oid, seen):
+    author, committer, message = git("show", "-s", "--format=%ae%x00%ce%x00%B", oid).split(b"\0", 2)
+    require(NOREPLY.fullmatch(author) and NOREPLY.fullmatch(committer), "Git-Identität nicht freigegeben")
+    check_text(message)
+    # Auch Zwischenstände und Merge-Ergebnisse prüfen, selbst wenn später wieder gelöscht.
+    entries = git("diff-tree", "--root", "-m", "-r", "--raw", "--no-renames", "--no-abbrev",
+                  "--no-commit-id", "-z", oid).split(b"\0")
+    for meta, path in zip(entries[::2], entries[1::2]):
+        mode, blob = meta.split()[1], meta.split()[3]
+        if mode == b"000000":
+            continue
+        require(not PRIVATE_PATH.search(os.fsdecode(path)), "Privater Pfad oder Buildartefakt")
+        check_text(path)
+        require(mode in (b"100644", b"100755"), "Verknüpfung oder Submodul prüfen")
+        if blob not in seen:
+            content = git("cat-file", "blob", blob.decode("ascii"))
+            if b"\0" in content:
+                require(path.startswith(b"app/src/") and path.lower().endswith((b".png", b".webp")),
+                        "Ungeprüfte Binärdatei")
+                print("Bild zusätzlich manuell auf private Daten prüfen.", file=sys.stderr)
+            else:
+                check_text(content)
+            seen.add(blob)
+
+
+def check(remote, url, lines):
+    require(remote == "public" and url == PUBLIC, "Unerwartetes Ziel")
+    branch = git("symbolic-ref", "HEAD").decode().strip()
+    require(branch.startswith("refs/heads/") and branch not in {
+        "refs/heads/main", "refs/heads/main-public", "refs/heads/master",
+    } and not branch.startswith("refs/heads/local/"), "Geschützter Zweig")
+    seen = set()
+    for line in lines:
+        local, tip, target, old = line.split()
+        require(local in ("HEAD", branch) and target == branch and
+                tip == git("rev-parse", "HEAD").decode().strip(), "Nur aktuellen Entwicklungszweig aktualisieren")
+        require(re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", old), "Ungültige Referenz")
+        # Bei neuen Zweigen muss public/main vorab lokal aktualisiert und geprüft worden sein.
+        base = "refs/remotes/public/main" if not old.strip("0") else old
+        require(not git("rev-list", "-1", tip + ".." + base), "Kein Fast-forward oder falsche Basis")
+        pending = git("rev-list", base + ".." + tip).decode().splitlines()
+        # Einen alten Archivzweig auch bei scheinbar harmlosen Pfaden nicht veröffentlichen.
+        archives = git("for-each-ref", "--format=%(refname)", "refs/heads/local/pre-plan-cleanup",
+                       "refs/remotes/origin/main").decode().splitlines()
+        if pending and archives:
+            private = set(git("rev-list", *archives, "--not", base, "refs/remotes/public/main").decode().splitlines())
+            require(private.isdisjoint(pending), "Archivhistorie")
+        for oid in pending:
+            check_commit(oid, seen)
+
+
+if __name__ == "__main__":
+    try:
+        check(sys.argv[1], sys.argv[2], sys.stdin)
+    except (ValueError, OSError, subprocess.SubprocessError, IndexError) as error:
+        reason = str(error) if type(error) is ValueError else "Git-Prüfung nicht möglich"
+        sys.exit("Push abgelehnt: " + reason)
