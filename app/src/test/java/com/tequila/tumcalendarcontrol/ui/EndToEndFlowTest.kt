@@ -107,7 +107,7 @@ class EndToEndFlowTest {
 
     /** Übersicht -> Termin -> Details: Favorit, lokale Bearbeitung und Teilnahme mit Datumsprüfung (frühere Korrektur ac70662). */
     @Test fun `首页到详情 收藏 编辑 出席与日期校验`() {
-        val state = CalendarControlState().also { it.themeMode = ThemeMode.LIGHT }
+        val state = CalendarControlState(attendanceClock = java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC)).also { it.themeMode = ThemeMode.LIGHT }
         render(state)
 
         composeRule.onNodeWithText("课程 A").performClick()
@@ -145,6 +145,28 @@ class EndToEndFlowTest {
         // Grau ab Datum: frühere Termine bleiben unverändert (keine rückwirkende Änderung).
         assertEquals(courseId, state.selectedCourse.id)
         assertTrue(state.ruleLedger.rules.any { it.sourceUid == courseId })
+    }
+
+    @Test fun pastSingleRequiresSeparateVisibleConfirmation() {
+        val state = CalendarControlState(
+            initialSourceSnapshots = SavedSourceSnapshots(SavedSourceSnapshot(start, items.size, emptyMap(), items)),
+            attendanceClock = java.time.Clock.fixed(start, java.time.ZoneOffset.UTC),
+        )
+        state.openCourse(items.first().sourceUid)
+        state.openAttendance()
+        render(state)
+        composeRule.onNodeWithTag("attendance-STOP_ATTENDING").performClick()
+        composeRule.onNodeWithTag("scope-ONLY_THIS_OCCURRENCE").performClick()
+        composeRule.onNodeWithTag("attendance-confirm").performClick()
+        composeRule.onNodeWithTag("confirm-dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("confirm-cancel").performClick()
+        assertTrue(state.ruleLedger.rules.isEmpty())
+        composeRule.onNodeWithTag("attendance-confirm").performClick()
+        composeRule.onNodeWithTag("confirm-accept").performClick()
+        composeRule.waitForIdle()
+        assertEquals(AppScreen.DETAIL, state.screen)
+        assertEquals(setOf("inst-0"), state.ruleLedger.rules.single().instanceOverrides.keys)
+        assertTrue(state.selectedSourceOccurrences.isEmpty())
     }
 
     /** Hauptziele über die untere Navigation; Detail zurück führt zur Herkunftsseite. */

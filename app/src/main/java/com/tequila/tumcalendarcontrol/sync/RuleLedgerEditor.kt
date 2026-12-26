@@ -48,29 +48,39 @@ sealed interface RuleEditCommand {
 
 object RuleLedgerEditor {
     /** Nur angegebene UID bearbeiten; Quellenberechtigung ist keine Regelbearbeitungssperre mehr. */
-    fun apply(rules: List<SyncRule>, command: RuleEditCommand): List<SyncRule> = rules.map { rule ->
-        if (rule.sourceUid !in command.sourceUids) rule else when (command) {
-            is RuleEditCommand.WholeCourse -> rule.copy(
-                defaultState = command.state,
-                stopAttendingFrom = null,
-                futureStateOverrides = emptyMap(),
-                instanceOverrides = emptyMap(),
-                futureInstantOverrides = emptyMap(),
-            )
-            is RuleEditCommand.FromDate -> rule.copy(
-                futureStateOverrides = rule.futureStateOverrides + (command.effectiveFrom to command.state),
-            )
-            is RuleEditCommand.FromOccurrence -> rule.copy(
-                futureInstantOverrides = rule.futureInstantOverrides + (command.startsBySource.getValue(rule.sourceUid) to command.state),
-            )
-            is RuleEditCommand.Instances -> rule.copy(
-                instanceOverrides = rule.instanceOverrides + command.instanceKeys.associateWith { command.state },
-            )
-            is RuleEditCommand.InstancesBySource -> rule.copy(
-                instanceOverrides = rule.instanceOverrides + command.instanceKeysBySourceUid
-                    .getOrElse(rule.sourceUid) { emptySet() }
-                    .associateWith { command.state },
-            )
+    fun apply(
+        rules: List<SyncRule>,
+        command: RuleEditCommand,
+        history: AttendanceHistory = AttendanceHistory(java.time.Instant.now()),
+    ): List<SyncRule> {
+        require(history.allows(command))
+        return rules.map { rule ->
+            if (rule.sourceUid !in command.sourceUids) return@map rule
+            val edited = when (command) {
+                is RuleEditCommand.WholeCourse -> rule.copy(
+                    defaultState = command.state,
+                    stopAttendingFrom = null,
+                    // Einzeltermine behalten auch bei einem neuen Kursstandard Vorrang.
+                    futureStateOverrides = emptyMap(),
+                    futureInstantOverrides = emptyMap(),
+                )
+                is RuleEditCommand.FromDate -> rule.copy(
+                    futureStateOverrides = rule.futureStateOverrides + (command.effectiveFrom to command.state),
+                )
+                is RuleEditCommand.FromOccurrence -> rule.copy(
+                    futureInstantOverrides = rule.futureInstantOverrides + (command.startsBySource.getValue(rule.sourceUid) to command.state),
+                )
+                is RuleEditCommand.Instances -> rule.copy(
+                    instanceOverrides = rule.instanceOverrides + command.instanceKeys.associateWith { command.state },
+                )
+                is RuleEditCommand.InstancesBySource -> rule.copy(
+                    instanceOverrides = rule.instanceOverrides + command.instanceKeysBySourceUid
+                        .getOrElse(rule.sourceUid) { emptySet() }
+                        .associateWith { command.state },
+                )
+            }
+            if (command is RuleEditCommand.Instances || command is RuleEditCommand.InstancesBySource) edited
+            else history.preserveStartedGray(rule, edited)
         }
     }
 }

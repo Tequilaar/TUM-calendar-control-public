@@ -435,7 +435,7 @@ class CalendarControlStateTest {
 
     @Test
     fun `来源课程仅本次按 UID 保存各自实例键`() {
-        val state = CalendarControlState()
+        val state = CalendarControlState(attendanceClock = java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC))
         state.updatePrivateSyncConfiguration(PrivateSyncConfiguration(tumSubscriptionUrl = "https://synthetic.example.test/calendar"))
         state.requestSourcePreview()
         state.resolveSourcePreview(state.sourceReadToken, IcalReadOnlyImportResult.Success(sourcePreview()))

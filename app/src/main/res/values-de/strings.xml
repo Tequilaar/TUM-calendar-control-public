@@ -195,7 +195,7 @@
     <string name="msg_0191" formatted="false">"Neutrales Schwarz"</string>
     <string name="msg_0192" formatted="false">"Dunkelblau"</string>
     <string name="msg_0193" formatted="false">"Status für „{0}“ auswählen"</string>
-    <string name="msg_0194" formatted="false">"Bereich nach gespeichertem Originalnamen, Typ und Gruppe. Speichern übernimmt Termine zur Ausgabe; Datumsgrenzen gelten weiterhin. Quelle und Kalender bleiben zunächst unverändert."</string>
+    <string name="msg_0194" formatted="false">"Der Bereich folgt Originaltitel, Typ und Gruppe. Speichern ändert die Auswahl für den Kalender nicht."</string>
     <string name="msg_0195" formatted="false">"Geltungsbereich"</string>
     <string name="msg_0196" formatted="false">"Ab Datum (YYYY-MM-DD)"</string>
     <string name="msg_0197" formatted="false">"Abbrechen"</string>
@@ -293,7 +293,7 @@
     <string name="msg_0289" formatted="false">"Zuerst Termine auswählen."</string>
     <string name="msg_0290" formatted="false">"Einzelne Einstellungen für {0} Kurse gespeichert; noch keine Kalenderausgabe."</string>
     <string name="msg_0291" formatted="false">"Teilnahmeeinstellungen unverändert."</string>
-    <string name="msg_0292" formatted="false">"{0} gespeicherte Termine aktualisiert und zur Ausgabe ausgewählt; Kalenderänderung erst nach Bestätigung."</string>
+    <string name="msg_0292" formatted="false">"Regel für {0} Termine gespeichert. Kalenderauswahl unverändert."</string>
     <string name="msg_0293" formatted="false">"Teilnahme für „{0}“ geändert ({1}); Kalenderänderung erst nach Bestätigung."</string>
     <string name="msg_0294" formatted="false">"Termin mit konkretem Datum öffnen."</string>
     <string name="msg_0295" formatted="false">"Datum im Format YYYY-MM-DD eingeben."</string>
@@ -585,13 +585,13 @@
     <string name="msg_0581" formatted="false">"Hell/Dunkel nach System, jeweils mit unten gewählter Farbpalette"</string>
     <string name="msg_0582" formatted="false">"Sofort wirksam, automatisch gespeichert"</string>
     <string name="msg_0583" formatted="false">"Teilnahme und Favoriten für {0} Termine einstellen"</string>
-    <string name="msg_0584" formatted="false">"„Nur diesen Termin“ betrifft nur Auswahl. Andere Bereiche umfassen gespeicherte Termine mit gleichem Originalnamen, Typ und Gruppe; unterschiedliche Typen bleiben getrennt. Speichern merkt Ausgabe vor; Datumsgrenzen gelten, Kalender noch unverändert."</string>
+    <string name="msg_0584" formatted="false">"„Nur dieser Termin“ gilt für markierte Termine. Weitere Bereiche folgen Originaltitel, Typ und Gruppe. Speichern ändert die Kalenderauswahl nicht."</string>
     <string name="msg_0585" formatted="false">"✓ Gemeinsam einstellen"</string>
     <string name="msg_0586" formatted="false">"Gemeinsam einstellen"</string>
     <string name="msg_0587" formatted="false">"✓ Pro Kurs einstellen"</string>
     <string name="msg_0588" formatted="false">"Pro Kurs einstellen"</string>
     <string name="msg_0589" formatted="false">"Teilnahme"</string>
-    <string name="msg_0590" formatted="false">"Gewählter Bereich umfasst {0} gespeicherte Termine. Unveränderte Einzelkurse erweitern Auswahl nicht; Favoriten gelten für betroffene Quellkurse."</string>
+    <string name="msg_0590" formatted="false">"Der Regelbereich umfasst {0} gespeicherte Termine. Einzelausnahmen haben Vorrang. Favoriten gelten pro Quellkurs."</string>
     <string name="msg_0591" formatted="false">"Gültiges Datum erforderlich"</string>
     <string name="msg_0592" formatted="false">"Teilnahme &amp; Favoriten speichern"</string>
     <string name="msg_0593" formatted="false">"Alle"</string>
@@ -991,4 +991,13 @@
     <string name="msg_0989" formatted="false">"Zielprüfung fehlgeschlagen. Konflikte oder Zugriff klären und erneut prüfen."</string>
     <string name="msg_0990" formatted="false">"Erledigt {0} · Offen {1} · Zu prüfen {2}"</string>
     <string name="msg_0991" formatted="false">"Für unterbrochene Ausgaben die Vorschau erneut öffnen. Bei unklarer Anlage zunächst den ursprünglichen Kalender prüfen."</string>
+    <string name="msg_0992" formatted="false">"Für Grau einen Termin oder ein Startdatum wählen. Sammeländerungen überspringen alle bereits begonnenen Termine."</string>
+    <string name="msg_0993" formatted="false">"Für einen vergangenen Termin nur diesen auswählen und Grau erneut bestätigen."</string>
+    <string name="msg_0994" formatted="false">"Kein künftiger Termin in diesem Bereich. Nichts gespeichert."</string>
+    <string name="msg_0995" formatted="false">"Vergangenen Termin ändern?"</string>
+    <string name="msg_0996" formatted="false">"Nur {0} am {1} (Berliner Zeit) wird grau markiert."</string>
+    <string name="msg_0997" formatted="false">"Speichert eine Ausnahme. Es werden keine Kalendertermine geschrieben oder gelöscht."</string>
+    <string name="msg_0998" formatted="false">"Nur diesen Termin grau markieren"</string>
+    <string name="msg_0999" formatted="false">"Auswahl oder Regeln geändert. Bitte erneut prüfen."</string>
+    <string name="msg_1000" formatted="false">"Diese Sicherung könnte frühere graue Termine ändern. Originaldaten bleiben erhalten. Bitte Regeln und Startdaten prüfen."</string>
 </resources>

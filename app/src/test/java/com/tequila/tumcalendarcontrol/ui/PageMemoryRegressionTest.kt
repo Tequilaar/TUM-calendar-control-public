@@ -22,11 +22,12 @@ import org.robolectric.annotation.Config
 class PageMemoryRegressionTest {
     private val time = Instant.parse("2026-10-01T08:00:00Z")
     private val items = listOf("a", "b").map { SourceCalendarOccurrence(it, "one", "Synthetic $it", time, time.plusSeconds(3600), false) }
-    private fun state() = CalendarControlState(initialSourceSnapshots = SavedSourceSnapshots(latest = SavedSourceSnapshot(time, 2, emptyMap(), items)))
+    private fun state() = CalendarControlState(attendanceClock = java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC), initialSourceSnapshots = SavedSourceSnapshots(latest = SavedSourceSnapshot(time, 2, emptyMap(), items)))
 
     @Test fun reentryRestoresActualValuesModeScopeAndDoesNotRewrite() {
         val state = state()
-        state.openSourceAttendanceEditor(items.map { it.identity }.toSet())
+        state.selectAllSourceOccurrences()
+        state.openSourceAttendanceEditor()
         state.individualAttendanceMode = true
         state.pendingSourceAttendanceScope = AttendanceEditScope.SPECIFIED_AND_FUTURE
         state.pendingSourceEffectiveDate = "2026-10-01"
@@ -78,7 +79,7 @@ class PageMemoryRegressionTest {
 
     @Test fun cancelDoesNotReplaceSavedRangeOrRules() {
         val state = state()
-        state.restorePageMemory(PageMemory(scope = AttendanceEditScope.ONLY_THIS_OCCURRENCE))
+        state.restorePageMemory(PageMemory(scope = AttendanceEditScope.ONLY_THIS_OCCURRENCE, selection = setOf(items.first().identity)))
         state.openSourceAttendanceEditor(setOf(items.first().identity))
         state.pendingSourceAttendanceScope = AttendanceEditScope.ALL_OCCURRENCES
         state.pendingSourceAttendance = AttendanceState.STOP_ATTENDING

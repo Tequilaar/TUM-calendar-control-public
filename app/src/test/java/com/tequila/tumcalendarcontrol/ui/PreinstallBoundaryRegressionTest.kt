@@ -19,7 +19,7 @@ class PreinstallBoundaryRegressionTest {
     private fun occurrence(uid: String = "synthetic", key: String = "one", at: Instant = start) =
         SourceCalendarOccurrence(uid, key, "Synthetic VO", at, at.plusSeconds(3600), false, "")
     private fun snapshot(vararg items: SourceCalendarOccurrence) = SavedSourceSnapshot(start, items.size, emptyMap(), items.toList())
-    private fun state(vararg items: SourceCalendarOccurrence) = CalendarControlState(
+    private fun state(vararg items: SourceCalendarOccurrence) = CalendarControlState(attendanceClock = java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC),
         initialSourceSnapshots = SavedSourceSnapshots(snapshot(*items)),
         initialSyncDestinations = SyncDestinations(localCalendarEnabled = true),
     )

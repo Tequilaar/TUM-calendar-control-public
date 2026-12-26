@@ -9,6 +9,7 @@ package com.tequila.tumcalendarcontrol.ui
 
 import com.tequila.tumcalendarcontrol.i18n.message
 import com.tequila.tumcalendarcontrol.sync.RuleLedgerBackupCodec
+import com.tequila.tumcalendarcontrol.sync.AttendanceHistory
 
 /** SAF-Ausgabe erst nach Dateiwahl; hier nur Oberflächenabsicht. */
 fun CalendarControlState.requestRuleBackupExport() { ruleBackupExportRequested = true }
@@ -49,6 +50,13 @@ fun CalendarControlState.confirmRuleBackupImport() {
         return
     }
     val nextLedger = ruleLedger.copy(rules = backup.rules, manualEvents = backup.manualEvents, groupRules = backup.groupRules)
+    // Beide gespeicherten Versionen prüfen, selbst wenn gerade der ältere Stand angezeigt wird.
+    val known = listOfNotNull(savedSourceSnapshots.latest, savedSourceSnapshots.previous).flatMap { it.occurrences }
+    if (!AttendanceHistory(attendanceClock.instant(), known).permitsReplacement(ruleLedger, nextLedger)) {
+        cancelRuleBackupImport()
+        feedback = message(1000)
+        return
+    }
     val nextCourses = projectedCourses(nextLedger)
     if (!commitUserData(nextLedger, nextCourses)) return
     invalidateWritePreview()

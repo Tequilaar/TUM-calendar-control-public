@@ -195,7 +195,7 @@
     <string name="msg_0191" formatted="false">"中性黑"</string>
     <string name="msg_0192" formatted="false">"深蓝"</string>
     <string name="msg_0193" formatted="false">"为“{0}”选择状态"</string>
-    <string name="msg_0194" formatted="false">"范围按已保存的完整原始课名、类型和组别匹配。保存后加入待写入选择；写入仍受日期范围限制，学校来源和日历尚不改变。"</string>
+    <string name="msg_0194" formatted="false">"范围按原始课名、类型和组别匹配。保存规则不会改变写入选择，也不会写入日历。"</string>
     <string name="msg_0195" formatted="false">"生效范围"</string>
     <string name="msg_0196" formatted="false">"指定从这天起（YYYY-MM-DD）"</string>
     <string name="msg_0197" formatted="false">"取消"</string>
@@ -293,7 +293,7 @@
     <string name="msg_0289" formatted="false">"请先选择课次。"</string>
     <string name="msg_0290" formatted="false">"已保存 {0} 门课程的分别设置；尚未写入日历。"</string>
     <string name="msg_0291" formatted="false">"出席设置没有改变。"</string>
-    <string name="msg_0292" formatted="false">"已更新 {0} 个已保存课次并加入待写入选择；确认写入后才会更新日历。"</string>
+    <string name="msg_0292" formatted="false">"规则覆盖 {0} 个课次。写入选择未变，尚未写入日历。"</string>
     <string name="msg_0293" formatted="false">"已更新“{0}”的出席方式（{1}）；确认写入后才会更新日历。"</string>
     <string name="msg_0294" formatted="false">"请打开一个有具体日期的课次。"</string>
     <string name="msg_0295" formatted="false">"请输入 YYYY-MM-DD 格式的指定日期。"</string>
@@ -585,13 +585,13 @@
     <string name="msg_0581" formatted="false">"随系统切换明暗，使用下方各自选择的配色"</string>
     <string name="msg_0582" formatted="false">"立即生效，并自动保存"</string>
     <string name="msg_0583" formatted="false">"为 {0} 个课次设置出席和收藏"</string>
-    <string name="msg_0584" formatted="false">"“只改本次”只改勾选课次；其他范围包含已保存数据中原始课名、类型和组别相同的课次，不合并不同类型。保存后加入待写入选择；写入仍受时间范围限制，尚未写日历。"</string>
+    <string name="msg_0584" formatted="false">"“只改本次”仅处理勾选课次。其他范围按原始课名、类型和组别匹配。保存规则不会改变写入选择，也不会写入日历。"</string>
     <string name="msg_0585" formatted="false">"✓ 统一设置"</string>
     <string name="msg_0586" formatted="false">"统一设置"</string>
     <string name="msg_0587" formatted="false">"✓ 按课程分别设置"</string>
     <string name="msg_0588" formatted="false">"按课程分别设置"</string>
     <string name="msg_0589" formatted="false">"出席方式"</string>
-    <string name="msg_0590" formatted="false">"所选范围覆盖 {0} 个已保存课次；分别设置中保持原样的课程不会扩大选择。收藏按涉及的来源课程生效。"</string>
+    <string name="msg_0590" formatted="false">"规则范围覆盖 {0} 个已保存课次。单次例外优先，收藏按来源课程生效。"</string>
     <string name="msg_0591" formatted="false">"待填写有效日期"</string>
     <string name="msg_0592" formatted="false">"保存出席和收藏"</string>
     <string name="msg_0593" formatted="false">"全部"</string>
@@ -991,4 +991,13 @@
     <string name="msg_0989" formatted="false">"目标核验失败，请检查重复标记或访问权限后重新预览。"</string>
     <string name="msg_0990" formatted="false">"已完成 {0} 条 · 未处理 {1} 条 · 待核实 {2} 条"</string>
     <string name="msg_0991" formatted="false">"请重新预览以核对中断的写入。若首次建历结果不明，请先检查原日历。"</string>
+    <string name="msg_0992" formatted="false">"设为灰色请指定课次或起始日期。批量调整会跳过所有已开始的课次。"</string>
+    <string name="msg_0993" formatted="false">"补改历史课次为灰色时，请只选中该次并再次确认。"</string>
+    <string name="msg_0994" formatted="false">"范围内没有尚未开始的课次，未保存更改。"</string>
+    <string name="msg_0995" formatted="false">"补改这个历史课次？"</string>
+    <string name="msg_0996" formatted="false">"仅将 {0} 在柏林时间 {1} 的这一次改为灰色。"</string>
+    <string name="msg_0997" formatted="false">"只保存这条单次例外，不写入或删除日历事件。"</string>
+    <string name="msg_0998" formatted="false">"仅将这次改灰"</string>
+    <string name="msg_0999" formatted="false">"选择或规则已变化，请重新核对。"</string>
+    <string name="msg_1000" formatted="false">"备份可能追溯更改历史灰色状态。已保留原数据，请核对规则和生效时间。"</string>
 </resources>

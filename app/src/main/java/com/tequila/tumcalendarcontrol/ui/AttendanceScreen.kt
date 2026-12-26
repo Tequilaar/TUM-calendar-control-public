@@ -28,6 +28,8 @@ import com.tequila.tumcalendarcontrol.ui.design.LocalDesignColors
 
 @Composable
 fun AttendanceScreen(state: CalendarControlState) {
+    HistoryDialog(state)
+    val gray = state.pendingAttendance == AttendanceState.STOP_ATTENDING
     val colors = LocalDesignColors.current
     DesignActionPage(tr(message(198)), onAction = state::confirmAttendance, actionTag = "attendance-confirm", contentTag = "attendance-content") {
         // Freier Text auf der Titellinie (4 dp innerhalb der Blockkanten).
@@ -45,7 +47,8 @@ fun AttendanceScreen(state: CalendarControlState) {
             ) { state.pendingAttendance = option }
         }
         DesignSection(tr(message(195)), text)
-        AttendanceEditScope.entries.forEach { scope ->
+        if (gray) DesignText(tr(message(992)), 12, text, muted = true)
+        AttendanceEditScope.entries.filterNot { gray && it == AttendanceEditScope.ALL_OCCURRENCES }.forEach { scope ->
             DesignChoice(tr(scope.label), scope == state.pendingAttendanceScope, Modifier.testTag("scope-${scope.name}"), detail = tr(scope.description)) {
                 state.pendingAttendanceScope = scope
             }

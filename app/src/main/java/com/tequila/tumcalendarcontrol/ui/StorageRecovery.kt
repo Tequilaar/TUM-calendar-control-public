@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.tequila.tumcalendarcontrol.i18n.AppLanguage
 import com.tequila.tumcalendarcontrol.i18n.message
+import com.tequila.tumcalendarcontrol.sync.AttendanceHistory
+import com.tequila.tumcalendarcontrol.sync.RuleLedger
 import com.tequila.tumcalendarcontrol.sync.RuleLedgerBackup
 import com.tequila.tumcalendarcontrol.sync.RuleLedgerPreferences
 import com.tequila.tumcalendarcontrol.sync.StorageStatus
@@ -39,11 +41,17 @@ internal fun StorageRecovery(
     var draft by remember { mutableStateOf<RuleLedgerBackup?>(null) }
     var restoreSnapshot by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var historyBlocked by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val select = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             busy = true
             draft = withContext(Dispatchers.IO) { context.contentResolver.readRuleBackup(uri) }
+            historyBlocked = draft?.let {
+                val ledgerDraft = RuleLedger(rules = it.rules, groupRules = it.groupRules)
+                !AttendanceHistory(java.time.Instant.now()).permitsReplacement(RuleLedger(), ledgerDraft)
+            } == true
+            if (historyBlocked) draft = null
             failed = draft == null
             busy = false
         }
@@ -63,7 +71,7 @@ internal fun StorageRecovery(
                     select.launch(arrayOf("text/plain", "application/octet-stream"))
                 }
                 if (salvage != null) DesignPillButton(tr(message(963)), primary = false) { restoreSnapshot = true }
-                if (failed) DesignNote(tr(message(954)), tr(message(267)), error = true)
+                if (failed) DesignNote(tr(message(954)), tr(if (historyBlocked) message(1000) else message(267)), error = true)
             }
             val candidate = draft
             val summary = candidate?.summary

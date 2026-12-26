@@ -72,6 +72,8 @@ class RuleLedgerPreferences(context: Context) {
         runCatching {
             if (damagedOriginal() != original) return false
             val replacement = RuleLedger(rules = backup.rules, groupRules = backup.groupRules, manualEvents = backup.manualEvents)
+            // Ohne lesbare Historie lässt sich eine graue Rückdatierung nicht sicher ausschließen.
+            if (!AttendanceHistory(java.time.Instant.now()).permitsReplacement(RuleLedger(), replacement)) return false
             val encoded = RuleLedgerCodec.encode(replacement)
             if (RuleLedgerCodec.decodeOrNull(encoded) == null) return false
             preserveAndReplace(preferences, KEY_DATA, original, encoded)

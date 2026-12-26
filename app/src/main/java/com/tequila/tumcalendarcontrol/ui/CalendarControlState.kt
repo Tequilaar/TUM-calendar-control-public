@@ -43,7 +43,7 @@ import com.tequila.tumcalendarcontrol.sync.StoredEventMapping
 import com.tequila.tumcalendarcontrol.sync.ManagedEventCleanupScope
 import com.tequila.tumcalendarcontrol.sync.ManagedEventIdentity
 import com.tequila.tumcalendarcontrol.sync.RuleLedgerBackup
-import com.tequila.tumcalendarcontrol.sync.GroupAttendanceRuleResolver
+import com.tequila.tumcalendarcontrol.sync.AttendanceHistory
 import com.tequila.tumcalendarcontrol.sync.SourceCheckSettings
 import com.tequila.tumcalendarcontrol.sync.SourceCheckStatus
 import java.time.Instant
@@ -60,11 +60,12 @@ class CalendarControlState(
     initialCoursePresentations: Map<String, CoursePresentation> = emptyMap(),
     initialSourceSnapshots: SavedSourceSnapshots = SavedSourceSnapshots(),
     initialAppearance: AppearanceSettings = AppearanceSettings(),
+    internal val attendanceClock: java.time.Clock = java.time.Clock.system(AttendanceHistory.zone),
     private val userDataPersistence: UserDataPersistence = UserDataPersistence.InMemory,
 ) {
     /** Nur lokale Anzeigemetadaten pro UID speichern; keine Ersatzidentität für Quelleninstanzen. */
     private val savedCoursePresentations = initialCoursePresentations.toMutableMap()
-    internal val sourceWorkflow = SourceReadWorkflowState(initialSourceSnapshots)
+    internal val sourceWorkflow = SourceReadWorkflowState(initialSourceSnapshots, attendanceClock)
     /** Momentaufnahme nur für Browser und ausdrücklich gewählte Vorschau wiederherstellen; keine automatische Quelle oder Kalenderausgabe. */
     var courses by mutableStateOf(initialCourses)
         private set
@@ -73,7 +74,7 @@ class CalendarControlState(
             courses = SourceCourseProjection.courses(
                 sourceCourses = sourceWorkflow.courses,
                 occurrences = sourceWorkflow.occurrences,
-                rules = GroupAttendanceRuleResolver.materialize(initialRuleLedger, sourceWorkflow.occurrences),
+                rules = sourceWorkflow.materializedRules(initialRuleLedger),
                 previousCourses = emptyList(),
                 savedPresentations = savedCoursePresentations,
             )
@@ -103,6 +104,7 @@ class CalendarControlState(
     var pageMemory by mutableStateOf(PageMemory())
     internal var openedIndividualDrafts: Map<String, IndividualAttendanceDraft> = emptyMap()
     internal var sourceEditorOpened = false
+    internal var historyConfirmation by mutableStateOf<HistoryConfirmation?>(null)
     internal var sourceEditorChanged = false
     internal var sourceAttendanceChanged = false
     internal var sourceStateChosen = false
@@ -150,13 +152,13 @@ class CalendarControlState(
         if (!sourceCatalogLoaded) previous else SourceCourseProjection.courses(
             sourceCourses = sourceCourses,
             occurrences = currentSourceOccurrences,
-            rules = GroupAttendanceRuleResolver.materialize(ledger, currentSourceOccurrences),
+            rules = sourceWorkflow.materializedRules(ledger),
             previousCourses = previous,
             savedPresentations = savedCoursePresentations,
         )
     val individualAttendanceGroups: List<IndividualAttendanceGroup> get() = sourceWorkflow.occurrences
-        .filter { it.identity in selectedSourceOccurrences }
-        .groupBy { CourseDisplayGroupModel.titleGroupingKey(it.title) }
+        .filter { it.identity in sourceWorkflow.editorSelection }
+        .groupBy { SourceCourseBrowserModel.normalizedDisplayKey(it.title).ifBlank { it.sourceUid } }
         .map { (key, items) -> IndividualAttendanceGroup(key, items.first().title, items.map { it.identity }.toSet()) }
     var lightPaletteStyle by mutableStateOf(initialAppearance.light)
     var darkPaletteStyle by mutableStateOf(initialAppearance.dark)
@@ -301,6 +303,7 @@ class CalendarControlState(
 
     /** Haupttabs animieren nach relativer Position; hierarchische Details weiterhin vorwärts. */
     fun open(screen: AppScreen) {
+        historyConfirmation = null
         navigation.open(screen)
     }
 
@@ -476,7 +479,7 @@ class CalendarControlState(
         managedDesiredEvents = SyncCandidateFactory().build(
             occurrences = currentSourceOccurrences,
             selectedSourceOccurrences = selectedSourceOccurrences,
-            rules = GroupAttendanceRuleResolver.materialize(ruleLedger, currentSourceOccurrences),
+            rules = sourceWorkflow.materializedRules(ruleLedger),
             manualEvents = ruleLedger.manualEvents,
             overrides = courses.associate { it.id to it.localOverride },
             mustAttendReminder = calendarReminderMinutes,
@@ -598,7 +601,10 @@ class CalendarControlState(
     var manualEventDraft by mutableStateOf<com.tequila.tumcalendarcontrol.sync.ManualEventDraft?>(null)
 
     /** Hierarchische Rückkehr innerhalb der App; nur Hauptseite übergibt Beenden an das System. */
-    fun handleBack(): Boolean = navigation.handleBack()
+    fun handleBack(): Boolean {
+        historyConfirmation = null
+        return navigation.handleBack()
+    }
 
     fun canHandleBack(): Boolean = navigation.canHandleBack()
 
@@ -621,7 +627,7 @@ class CalendarControlState(
         courses = SourceCourseProjection.courses(
             sourceCourses = sourceCourses,
             occurrences = currentSourceOccurrences,
-            rules = GroupAttendanceRuleResolver.materialize(ruleLedger, currentSourceOccurrences),
+            rules = sourceWorkflow.materializedRules(ruleLedger),
             previousCourses = courses,
             savedPresentations = savedCoursePresentations,
         )

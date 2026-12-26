@@ -195,7 +195,7 @@
     <string name="msg_0191" formatted="false">"Neutral black"</string>
     <string name="msg_0192" formatted="false">"Deep blue"</string>
     <string name="msg_0193" formatted="false">"Choose status for “{0}”"</string>
-    <string name="msg_0194" formatted="false">"Scope uses saved original name, type and group. Saving queues occurrences for output; date limits still apply. Source and calendars initially unchanged."</string>
+    <string name="msg_0194" formatted="false">"Scope follows the original course name, type and group. Saving a rule leaves your calendar selection unchanged."</string>
     <string name="msg_0195" formatted="false">"Effective scope"</string>
     <string name="msg_0196" formatted="false">"From date (YYYY-MM-DD)"</string>
     <string name="msg_0197" formatted="false">"Cancel"</string>
@@ -293,7 +293,7 @@
     <string name="msg_0289" formatted="false">"Select occurrences first."</string>
     <string name="msg_0290" formatted="false">"Individual settings for {0} courses saved; no calendar write yet."</string>
     <string name="msg_0291" formatted="false">"Attendance settings unchanged."</string>
-    <string name="msg_0292" formatted="false">"Updated {0} saved occurrences and queued for output; calendar changes only after confirmation."</string>
+    <string name="msg_0292" formatted="false">"Rule saved for {0} occurrences. Calendar selection unchanged."</string>
     <string name="msg_0293" formatted="false">"Attendance changed for “{0}” ({1}); calendar changes only after confirmation."</string>
     <string name="msg_0294" formatted="false">"Open an occurrence with a specific date."</string>
     <string name="msg_0295" formatted="false">"Enter a date in YYYY-MM-DD format."</string>
@@ -585,13 +585,13 @@
     <string name="msg_0581" formatted="false">"Follow system light/dark mode with respective palettes chosen below"</string>
     <string name="msg_0582" formatted="false">"Applies immediately and saves automatically"</string>
     <string name="msg_0583" formatted="false">"Set attendance and favorites for {0} occurrences"</string>
-    <string name="msg_0584" formatted="false">"“Only this occurrence” affects selection only. Other scopes include saved occurrences sharing original name, type and group; different types stay separate. Saving queues output; date limits apply, calendars still unchanged."</string>
+    <string name="msg_0584" formatted="false">"“Only this occurrence” applies to checked items. Broader rules match the original course name, type and group. Saving leaves your calendar selection unchanged."</string>
     <string name="msg_0585" formatted="false">"✓ Set together"</string>
     <string name="msg_0586" formatted="false">"Set together"</string>
     <string name="msg_0587" formatted="false">"✓ Set per course"</string>
     <string name="msg_0588" formatted="false">"Set per course"</string>
     <string name="msg_0589" formatted="false">"Attendance"</string>
-    <string name="msg_0590" formatted="false">"Selected scope covers {0} saved occurrences. Unchanged individual courses do not expand selection; favorites apply to involved source courses."</string>
+    <string name="msg_0590" formatted="false">"Rule scope covers {0} saved occurrences. Single exceptions take priority. Favorites apply to the source course."</string>
     <string name="msg_0591" formatted="false">"Valid date required"</string>
     <string name="msg_0592" formatted="false">"Save attendance &amp; favorites"</string>
     <string name="msg_0593" formatted="false">"All"</string>
@@ -991,4 +991,13 @@
     <string name="msg_0989" formatted="false">"Target check failed. Resolve conflicting entries or restore access and preview again."</string>
     <string name="msg_0990" formatted="false">"Completed {0} · Unprocessed {1} · Awaiting verification {2}"</string>
     <string name="msg_0991" formatted="false">"Open the preview again to recheck interrupted writes. If a calendar creation is uncertain, check the original calendar first."</string>
+    <string name="msg_0992" formatted="false">"For gray, choose an occurrence or a start date. Group changes skip all occurrences that have already started."</string>
+    <string name="msg_0993" formatted="false">"To mark a past occurrence gray, select only that occurrence and confirm again."</string>
+    <string name="msg_0994" formatted="false">"No future occurrence in this range. No changes saved."</string>
+    <string name="msg_0995" formatted="false">"Change this past occurrence?"</string>
+    <string name="msg_0996" formatted="false">"Only {0} on {1} (Berlin time) will be marked gray."</string>
+    <string name="msg_0997" formatted="false">"This saves one exception. Calendar events are neither written nor deleted."</string>
+    <string name="msg_0998" formatted="false">"Mark this one gray"</string>
+    <string name="msg_0999" formatted="false">"The selection or rules changed. Review them again."</string>
+    <string name="msg_1000" formatted="false">"This backup could change past gray occurrences. Original data retained. Review the rules and start dates."</string>
 </resources>

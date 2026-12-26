@@ -1,6 +1,6 @@
 /*
  * Aufgabe: Aktionen des CalendarControlState zur Teilnahme: Editor für gelesene Termine, Bestätigung für Kurse und
- *   Einzeltermine, lokale Anzeigeänderungen und Favoriten (aus CalendarControlState ausgelagert, Verhalten unverändert).
+ *   Einzeltermine, lokale Anzeigeänderungen und Favoriten ohne Änderung der Kalenderauswahl.
  * Ein-/Ausgabe: Auswahl, Bereich und Datum aus dem Zustand -> Regelbefehle, Regelbestand, Kursprojektion, Rückmeldungen.
  * Nebenwirkungen: Nur über commitUserData (private Präferenzen); keine Kalenderausgabe.
  * Nicht zuständig: Regelauflösung (GroupAttendanceRuleResolver, RuleLedgerEditor) oder Darstellung.
@@ -11,7 +11,7 @@ import com.tequila.tumcalendarcontrol.domain.AttendanceState
 import com.tequila.tumcalendarcontrol.domain.CourseLocalOverride
 import com.tequila.tumcalendarcontrol.domain.displayTitle
 import com.tequila.tumcalendarcontrol.i18n.message
-import com.tequila.tumcalendarcontrol.sync.GroupAttendanceRuleResolver
+import com.tequila.tumcalendarcontrol.sync.AttendanceHistory
 import com.tequila.tumcalendarcontrol.sync.RuleEditCommand
 import com.tequila.tumcalendarcontrol.sync.RuleLedgerEditor
 import com.tequila.tumcalendarcontrol.sync.SourceOccurrenceIdentity
@@ -39,13 +39,17 @@ fun CalendarControlState.sourceAttendanceFor(sourceUid: String): AttendanceState
     courses.firstOrNull { it.id == sourceUid }?.attendance ?: AttendanceState.CHOOSE_TO_ATTEND
 
 fun CalendarControlState.openSourceAttendanceEditor(selection: Set<SourceOccurrenceIdentity> = selectedSourceOccurrences) {
+    historyConfirmation = null
     if (selection.isEmpty()) {
         feedback = message(283)
         return
     }
     val firstState = courses.firstOrNull { it.id == selection.first().sourceUid && it.instanceKey == selection.first().instanceKey }?.attendance
         ?: sourceAttendanceFor(selection.first().sourceUid)
-    sourceWorkflow.prepareAttendanceEditor(selection, firstState)
+    if (!sourceWorkflow.prepareAttendanceEditor(selection, firstState)) {
+        feedback = message(999)
+        return
+    }
     individualAttendanceMode = pageMemory.individual
     sourceWorkflow.pendingAttendanceScope = pageMemory.scope
     sourceWorkflow.pendingEffectiveDate = pageMemory.date
@@ -65,26 +69,38 @@ fun CalendarControlState.openSourceAttendanceEditor(selection: Set<SourceOccurre
     navigation.openSourceAttendance()
 }
 
-/** Oberflächenbereich in UID-Regeln umwandeln; Einzelterminregel verwendet Originalinstanz. */
-fun CalendarControlState.confirmSourceAttendance() {
+/** Eine alte Rückmeldung darf weder einen neuen Entwurf noch ein zweites Speichern freigeben. */
+internal fun CalendarControlState.confirmHistory(request: HistoryConfirmation) {
+    if (request !== historyConfirmation) return
+    historyConfirmation = null
+    if (request != historyDraft(request.item) || request.scope != AttendanceEditScope.ONLY_THIS_OCCURRENCE) {
+        feedback = message(999)
+        return
+    }
+    if (request.screen == AppScreen.ATTENDANCE) saveAttendance(request.item.identity)
+    else saveSourceAttendance(request.item.identity)
+}
+
+/** Vor einer historischen Korrektur immer über diesen Einstieg eine neue Anfrage anlegen. */
+fun CalendarControlState.confirmSourceAttendance() = saveSourceAttendance(null)
+
+private fun CalendarControlState.saveSourceAttendance(confirmed: SourceOccurrenceIdentity?) {
+    historyConfirmation = null
     if (sourceEditorOpened && !sourceEditorChanged && (!individualAttendanceMode || individualAttendanceDrafts == openedIndividualDrafts)) {
         rememberAttendanceOptions()
         feedback = message(284)
         navigation.handleBack()
         return
     }
-    if (individualAttendanceMode) { confirmIndividualSourceAttendance(); return }
+    if (individualAttendanceMode) { confirmIndividualSourceAttendance(confirmed); return }
     if (sourceAttendanceChanged && !sourceStateChosen && openedIndividualDrafts.values.map { it.attendance }.let { it.contains(null) || it.distinct().size > 1 }) {
         feedback = message(285)
         return
     }
-    val result = sourceWorkflow.applyAttendanceRules(ruleLedger, attendance = if (!sourceEditorOpened || sourceAttendanceChanged) pendingSourceAttendance else null)
-    if (result is SourceAttendanceRuleResult.Invalid) {
-        feedback = result.message
-        if (result.message.startsWith(message(286))) navigation.handleBack()
-        return
-    }
-    result as SourceAttendanceRuleResult.Applied
+    val result = checkedEdit(sourceWorkflow.applyAttendanceRules(
+        ruleLedger, attendance = if (!sourceEditorOpened || sourceAttendanceChanged) pendingSourceAttendance else null,
+        confirmed = confirmed,
+    )) ?: return
     var nextCourses = projectedCourses(result.rules)
     if (result.favoriteAction != SourceFavoriteAction.KEEP) {
         nextCourses = nextCourses.map { course ->
@@ -92,15 +108,14 @@ fun CalendarControlState.confirmSourceAttendance() {
         }
     }
     if (!commitUserData(result.rules, nextCourses)) return
-    sourceWorkflow.includeInSelection(result.affectedOccurrences)
     invalidateWritePreview()
     rememberAttendanceOptions()
-    feedback = message(287, (selectedSourceOccurrences.size), (if (result.favoriteAction == SourceFavoriteAction.KEEP) "" else message(288)))
+    feedback = message(287, (result.affectedOccurrences.size), (if (result.favoriteAction == SourceFavoriteAction.KEEP) "" else message(288)))
     navigation.handleBack()
 }
 
 /** Erst nach vollständiger Prüfung atomar speichern; kein Teilzustand bei späterem Datumsfehler. */
-internal fun CalendarControlState.confirmIndividualSourceAttendance() {
+private fun CalendarControlState.confirmIndividualSourceAttendance(confirmed: SourceOccurrenceIdentity?) {
     val groups = individualAttendanceGroups
     if (groups.isEmpty()) { feedback = message(289); return }
     var nextLedger = ruleLedger
@@ -109,11 +124,11 @@ internal fun CalendarControlState.confirmIndividualSourceAttendance() {
         val draft = individualAttendanceDrafts[group.key] ?: IndividualAttendanceDraft()
         if (!sourceEditorChanged && draft == openedIndividualDrafts[group.key]) continue
         val before = openedIndividualDrafts[group.key]
-        val result = sourceWorkflow.applyAttendanceRules(nextLedger, group.selection,
+        val result = checkedEdit(sourceWorkflow.applyAttendanceRules(nextLedger, group.selection,
             if (sourceAttendanceChanged || draft.attendance != before?.attendance) draft.attendance else null,
-            if (draft.favorite != before?.favorite) draft.favorite else SourceFavoriteAction.KEEP)
-        if (result is SourceAttendanceRuleResult.Invalid) { feedback = result.message; return }
-        result as SourceAttendanceRuleResult.Applied
+            if (draft.favorite != before?.favorite) draft.favorite else SourceFavoriteAction.KEEP,
+            confirmed = confirmed, fullSelection = sourceWorkflow.editorSelection,
+        )) ?: return
         nextLedger = result.rules
         results += result
     }
@@ -122,41 +137,46 @@ internal fun CalendarControlState.confirmIndividualSourceAttendance() {
         nextCourses = nextCourses.map { course -> if (course.id in result.sourceUids) course.copy(isFavorite = result.favoriteAction == SourceFavoriteAction.ADD) else course }
     }
     if (!commitUserData(nextLedger, nextCourses)) return
-    sourceWorkflow.includeInSelection(results.flatMap { it.affectedOccurrences }.toSet())
     invalidateWritePreview()
     rememberAttendanceOptions()
     feedback = message(290, (groups.size))
     navigation.handleBack()
 }
 
-fun CalendarControlState.confirmAttendance() {
+fun CalendarControlState.confirmAttendance() = saveAttendance(null)
+
+private fun CalendarControlState.saveAttendance(confirmed: SourceOccurrenceIdentity?) {
+    historyConfirmation = null
     if (detailAttendanceBaseline == Triple(pendingAttendance, pendingAttendanceScope, pendingEffectiveDate)) {
         feedback = message(291)
         open(AppScreen.DETAIL)
         return
     }
     if (sourceCatalogLoaded && selectedCourse.instanceKey != null) {
-        val result = sourceWorkflow.applyAttendanceRules(
+        val result = checkedEdit(sourceWorkflow.applyAttendanceRules(
             ruleLedger, setOf(SourceOccurrenceIdentity(selectedCourseId, selectedCourse.instanceKey!!)),
-            pendingAttendance, SourceFavoriteAction.KEEP, pendingAttendanceScope, pendingEffectiveDate,
-        )
-        if (result is SourceAttendanceRuleResult.Invalid) { feedback = result.message; return }
-        result as SourceAttendanceRuleResult.Applied
+            pendingAttendance, SourceFavoriteAction.KEEP, pendingAttendanceScope, pendingEffectiveDate, confirmed,
+        )) ?: return
         val nextCourses = projectedCourses(result.rules)
         if (!commitUserData(result.rules, nextCourses)) return
         pageMemory = pageMemory.copy(scope = pendingAttendanceScope, date = pendingEffectiveDate)
-        sourceWorkflow.includeInSelection(result.affectedOccurrences)
         invalidateWritePreview()
         feedback = message(292, (result.affectedOccurrences.size))
         open(AppScreen.DETAIL)
         return
     }
     val command = attendanceCommand() ?: return
+    // Offline-Beispiele ohne verlässliche Instanzzeit dürfen keine graue Historie anlegen.
+    val history = AttendanceHistory(attendanceClock.instant())
+    if (!history.allows(command)) {
+        feedback = message(992)
+        return
+    }
     val selectedRule = ruleLedger.rules.firstOrNull { it.sourceUid == selectedCourseId }
         ?: SyncRule(selectedCourseId, defaultState = selectedCourse.attendance)
     val nextLedger = ruleLedger.copy(rules = RuleLedgerEditor.apply(
         ruleLedger.rules.filterNot { it.sourceUid == selectedCourseId } + selectedRule,
-        command,
+        command, history,
     ))
     val nextCourses = if (sourceCatalogLoaded) projectedCourses(nextLedger) else courses.map { if (it.id == selectedCourseId) it.copy(attendance = pendingAttendance) else it }
     if (!commitUserData(nextLedger, nextCourses)) return

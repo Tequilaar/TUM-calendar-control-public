@@ -21,7 +21,7 @@ class AttendanceScopeRegressionTest {
     private val time = Instant.parse("2026-10-01T08:00:00Z")
     private fun item(uid: String, day: Long, title: String = "Synthetic VO, Group 1") =
         SourceCalendarOccurrence(uid, "instance-$day", title, time.plusSeconds(day * 86400), time.plusSeconds(day * 86400 + 3600), false)
-    private fun state(vararg items: SourceCalendarOccurrence) = CalendarControlState(
+    private fun state(vararg items: SourceCalendarOccurrence) = CalendarControlState(attendanceClock = java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC),
         initialSyncDestinations = SyncDestinations(localCalendarEnabled = true),
         initialSourceSnapshots = SavedSourceSnapshots(latest = SavedSourceSnapshot(time, items.size, emptyMap(), items.toList())),
     )
@@ -33,33 +33,37 @@ class AttendanceScopeRegressionTest {
         val other = item("other", 2, "Other VO, Group 1")
         val type = item("type", 2, "Synthetic UE, Group 1")
         val state = state(past, first, next, other, type)
+        state.includeSourceOccurrences(setOf(first.identity))
         state.openSourceAttendanceEditor(setOf(first.identity))
         state.pendingSourceAttendanceScope = AttendanceEditScope.CURRENT_AND_FUTURE
         state.pendingSourceAttendance = AttendanceState.MUST_ATTEND
         assertEquals(2, state.sourceAttendanceAffectedCount)
         state.confirmSourceAttendance()
-        assertEquals(setOf(first.identity, next.identity), state.selectedSourceOccurrences)
+        assertEquals(setOf(first.identity), state.selectedSourceOccurrences)
         state.prepareCalendarWrite()
-        assertEquals(2, state.currentDesiredEvents().size)
+        assertEquals("first", state.currentDesiredEvents().single().identity.sourceUid)
         assertTrue(state.courses.filter { it.id in setOf("first", "next") }.all { it.attendance == AttendanceState.MUST_ATTEND })
         assertTrue(state.courses.filter { it.id !in setOf("first", "next") }.all { it.attendance == AttendanceState.CHOOSE_TO_ATTEND })
     }
 
-    @Test fun onlyThisRemainsExactAndWholeScopeExpands() {
+    @Test fun onlyThisAndWholeCourseNeverExpandOutputSelection() {
         val first = item("a", 0)
         val next = item("a", 1)
         val state = state(first, next)
+        state.includeSourceOccurrences(setOf(first.identity))
         state.openSourceAttendanceEditor(setOf(first.identity))
         state.pendingSourceAttendanceScope = AttendanceEditScope.ONLY_THIS_OCCURRENCE
         state.confirmSourceAttendance()
         assertEquals(setOf(first.identity), state.selectedSourceOccurrences)
         state.openSourceAttendanceEditor(setOf(first.identity))
         state.pendingSourceAttendanceScope = AttendanceEditScope.ALL_OCCURRENCES
+        state.pendingSourceAttendance = AttendanceState.MUST_ATTEND
         state.confirmSourceAttendance()
-        assertEquals(setOf(first.identity, next.identity), state.selectedSourceOccurrences)
+        assertTrue(state.courses.all { it.attendance == AttendanceState.MUST_ATTEND })
+        assertEquals(setOf(first.identity), state.selectedSourceOccurrences)
     }
 
-    @Test fun newerScopeReplacesExistingInstanceExceptionWithinItsRange() {
+    @Test fun newerScopeRespectsExistingInstanceExceptionWithinItsRange() {
         val first = item("a", 0)
         val next = item("a", 1)
         val state = state(first, next)
@@ -73,7 +77,8 @@ class AttendanceScopeRegressionTest {
         state.pendingSourceAttendanceScope = AttendanceEditScope.CURRENT_AND_FUTURE
         state.pendingSourceAttendance = AttendanceState.MUST_ATTEND
         state.confirmSourceAttendance()
-        assertTrue(state.courses.all { it.attendance == AttendanceState.MUST_ATTEND })
+        assertEquals(AttendanceState.MUST_ATTEND, state.courses.first().attendance)
+        assertEquals(AttendanceState.STOP_ATTENDING, state.courses.last().attendance)
     }
 
     @Test fun specifiedDateCancellationExpandsOnlyMatchingFutureCourse() {
@@ -81,12 +86,16 @@ class AttendanceScopeRegressionTest {
         val next = item("b", 1)
         val cancelled = item("c", 2).copy(isCancelled = true)
         val state = state(first, next, cancelled)
+        state.includeSourceOccurrences(setOf(first.identity))
         state.openSourceAttendanceEditor(setOf(first.identity))
         state.pendingSourceAttendanceScope = AttendanceEditScope.SPECIFIED_AND_FUTURE
+        state.pendingSourceAttendance = AttendanceState.MUST_ATTEND
         state.pendingSourceEffectiveDate = "2026-10-02"
         state.confirmSourceAttendance()
-        assertTrue(next.identity in state.selectedSourceOccurrences)
+        assertEquals(AttendanceState.MUST_ATTEND, state.courses.single { it.id == "b" }.attendance)
+        assertFalse(next.identity in state.selectedSourceOccurrences)
         assertFalse(cancelled.identity in state.selectedSourceOccurrences)
+        state.includeSourceOccurrences(setOf(next.identity))
         state.saveSourceOutputRange("2026-10-02", "2026-10-02")
         state.prepareCalendarWrite()
         assertEquals(listOf("a", "b"), state.currentDesiredEvents().map { it.identity.sourceUid })

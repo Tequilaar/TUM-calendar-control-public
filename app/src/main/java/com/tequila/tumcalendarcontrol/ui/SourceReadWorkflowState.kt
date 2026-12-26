@@ -12,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.tequila.tumcalendarcontrol.domain.AttendanceState
+import com.tequila.tumcalendarcontrol.sync.AttendanceHistory
+import com.tequila.tumcalendarcontrol.sync.SourceCourseGroupKey
+import java.time.Clock
 import com.tequila.tumcalendarcontrol.sync.RuleEditCommand
 import com.tequila.tumcalendarcontrol.sync.RuleLedger
 import com.tequila.tumcalendarcontrol.sync.RuleLedgerEditor
@@ -43,6 +46,7 @@ internal sealed interface SourceReadResolution {
 /** Regelberechnung ohne Quellinhalt; Aufrufer verbindet Regeln und Kursprojektion mit Oberfläche. */
 internal sealed interface SourceAttendanceRuleResult {
     data class Invalid(val message: String) : SourceAttendanceRuleResult
+    data class History(val item: SourceCalendarOccurrence) : SourceAttendanceRuleResult
     data class Applied(
         val rules: RuleLedger,
         val sourceUids: Set<String>,
@@ -51,7 +55,10 @@ internal sealed interface SourceAttendanceRuleResult {
     ) : SourceAttendanceRuleResult
 }
 
-internal class SourceReadWorkflowState(initialSnapshots: SavedSourceSnapshots = SavedSourceSnapshots()) {
+internal class SourceReadWorkflowState(
+    initialSnapshots: SavedSourceSnapshots = SavedSourceSnapshots(),
+    private val clock: Clock = Clock.system(AttendanceHistory.zone),
+) {
     /** Private Präferenzen stellen Daten wieder her; Zustandsmaschine wählt und rotiert erfolgreiche Lesungen. */
     private var snapshots by mutableStateOf(
         initialSnapshots.let { snapshots ->
@@ -76,6 +83,9 @@ internal class SourceReadWorkflowState(initialSnapshots: SavedSourceSnapshots = 
         private set
     /** Private Seitenpräferenzen dürfen Auswahl herstellen; jedes Element bezeichnet UID plus Originalinstanz. */
     var selectedOccurrences by mutableStateOf<Set<SourceOccurrenceIdentity>>(emptySet())
+        private set
+    /** Regelanker sind eine Kopie für den Editor. Sie ändern niemals die Ausgabeauswahl. */
+    var editorSelection by mutableStateOf<Set<SourceOccurrenceIdentity>>(emptySet())
         private set
     var browserQuery by mutableStateOf("")
     var browserFilter by mutableStateOf(SourceCourseFilter.ALL)
@@ -151,7 +161,7 @@ internal class SourceReadWorkflowState(initialSnapshots: SavedSourceSnapshots = 
         readInProgress = false
         return when (result) {
             is IcalReadOnlyImportResult.Success -> {
-                snapshots = snapshots.storeFresh(SavedSourceSnapshot.from(result.preview))
+                snapshots = snapshots.storeFresh(SavedSourceSnapshot.from(result.preview, clock.instant()))
                 freshReadCompletedInThisRun = true
                 bindActiveSnapshot(clearSelection = true)
                 browserQuery = ""
@@ -176,6 +186,7 @@ internal class SourceReadWorkflowState(initialSnapshots: SavedSourceSnapshots = 
     }
 
     private fun bindActiveSnapshot(clearSelection: Boolean) {
+        editorSelection = emptySet()
         val previousSelection = selectedOccurrences
         preview = snapshots.active?.toPreview()
         courses = preview?.courses.orEmpty()
@@ -197,67 +208,111 @@ internal class SourceReadWorkflowState(initialSnapshots: SavedSourceSnapshots = 
     fun includeInSelection(identities: Set<SourceOccurrenceIdentity>) { selectedOccurrences = selectedOccurrences + identities }
     fun excludeFromSelection(identities: Set<SourceOccurrenceIdentity>) { selectedOccurrences = selectedOccurrences - identities }
 
-    fun attendanceScopeCount(): Int? = SourceAttendanceScope.resolve(occurrences, selectedOccurrences, pendingAttendanceScope, pendingEffectiveDate)?.size
+    /** Gleiche zeitliche Grundlage für Anzeige, Bearbeitung und spätere Vorschau. */
+    fun materializedRules(ledger: RuleLedger): List<SyncRule> =
+        GroupAttendanceRuleResolver.materialize(ledger, occurrences, snapshots.active?.capturedAt ?: clock.instant())
+
+    fun attendanceScopeCount(): Int? {
+        val scope = SourceAttendanceScope.resolve(occurrences, editorSelection, pendingAttendanceScope, pendingEffectiveDate)
+            ?: return null
+        if (pendingAttendance != AttendanceState.STOP_ATTENDING) return scope.size
+        val now = clock.instant()
+        return when (pendingAttendanceScope) {
+            AttendanceEditScope.ALL_OCCURRENCES -> 0
+            AttendanceEditScope.ONLY_THIS_OCCURRENCE -> if (scope.size > 1 && scope.any { it.startsAt <= now }) 0 else scope.size
+            else -> scope.count { it.startsAt > now }
+        }
+    }
 
     /** Sammelformular vor Öffnen zurücksetzen; vorheriger Bereich/Favoritenaktion nicht auf neue Auswahl übertragen. */
     fun prepareAttendanceEditor(selection: Set<SourceOccurrenceIdentity>, firstState: AttendanceState): Boolean {
-        if (selection.isEmpty()) return false
+        if (selection.isEmpty() || !occurrences.filter { it.isEligible }.map { it.identity }.toSet().containsAll(selection)) return false
         pendingAttendance = firstState
         pendingAttendanceScope = AttendanceEditScope.ALL_OCCURRENCES
         pendingEffectiveDate = ""
         pendingFavoriteAction = SourceFavoriteAction.KEEP
-        selectedOccurrences = selection
+        editorSelection = selection.toSet()
         return true
     }
 
     /** Auswahl zu stabilen UID-Regeln; Einzelterminregel bewahrt Originalinstanz jeder Auswahl. */
     fun applyAttendanceRules(
         currentLedger: RuleLedger,
-        selection: Set<SourceOccurrenceIdentity> = selectedOccurrences,
+        selection: Set<SourceOccurrenceIdentity> = editorSelection,
         attendance: AttendanceState? = pendingAttendance,
         favoriteAction: SourceFavoriteAction = pendingFavoriteAction,
         scope: AttendanceEditScope = pendingAttendanceScope,
         effectiveDate: String = pendingEffectiveDate,
+        confirmed: SourceOccurrenceIdentity? = null,
+        fullSelection: Set<SourceOccurrenceIdentity> = selection,
     ): SourceAttendanceRuleResult {
-        val anchors = occurrences.filter { it.identity in selection && !it.isCancelled }
-        val selected = SourceAttendanceScope.resolve(occurrences, selection, scope, effectiveDate)
+        val history = AttendanceHistory(clock.instant(), occurrences, confirmed)
+        val gray = attendance == AttendanceState.STOP_ATTENDING
+        val single = scope == AttendanceEditScope.ONLY_THIS_OCCURRENCE
+        if (gray && scope == AttendanceEditScope.ALL_OCCURRENCES) return SourceAttendanceRuleResult.Invalid(message(992))
+        val anchors = occurrences.filter { it.identity in selection && it.isEligible }
+        val range = SourceAttendanceScope.resolve(occurrences, selection, scope, effectiveDate)
             ?: return SourceAttendanceRuleResult.Invalid(message(295))
-        if (selected.isEmpty()) return SourceAttendanceRuleResult.Invalid(message(650))
+        if (range.isEmpty()) return SourceAttendanceRuleResult.Invalid(message(650))
+        if (gray && single && range.any { it.startsAt <= history.now }) {
+            if (range.size != 1 || fullSelection != selection) return SourceAttendanceRuleResult.Invalid(message(993))
+            if (confirmed != range.single().identity) return SourceAttendanceRuleResult.History(range.single())
+        }
+
+        // Gruppen dürfen eigene UID-Regeln nicht übernehmen. Ein explizit gewählter Anker darf sie bearbeiten.
+        val anchored = anchors.map { it.sourceUid }.toSet()
+        val explicit = currentLedger.rules.map { it.sourceUid }.toSet()
+        val selected = range.filter {
+            (!gray || single || it.startsAt > history.now) &&
+                (attendance == null || it.sourceUid in anchored || it.sourceUid !in explicit)
+        }
+        if (selected.isEmpty()) return SourceAttendanceRuleResult.Invalid(message(994))
         val sourceUids = selected.map(SourceCalendarOccurrence::sourceUid).toSet()
         if (attendance == null) return SourceAttendanceRuleResult.Applied(
             currentLedger, sourceUids, favoriteAction, selected.map(SourceCalendarOccurrence::identity).toSet(),
         )
+
+        val grouped = selected.groupBy { it.sourceUid }
+        val date = AttendanceEffectiveDateParser.parseOrNull(effectiveDate)
         val command = when (scope) {
             AttendanceEditScope.ALL_OCCURRENCES -> RuleEditCommand.WholeCourse(sourceUids, attendance)
-            AttendanceEditScope.CURRENT_AND_FUTURE -> RuleEditCommand.FromOccurrence(selected.groupBy { it.sourceUid }.mapValues { (_, items) -> items.minOf { it.startsAt } }, attendance)
-            AttendanceEditScope.SPECIFIED_AND_FUTURE -> AttendanceEffectiveDateParser.parseOrNull(effectiveDate)
-                ?.let { RuleEditCommand.FromDate(sourceUids, it, attendance) }
-                ?: return SourceAttendanceRuleResult.Invalid(message(295))
+            AttendanceEditScope.CURRENT_AND_FUTURE -> RuleEditCommand.FromOccurrence(
+                grouped.mapValues { (_, items) -> items.minOf { it.startsAt } }, attendance,
+            )
+            AttendanceEditScope.SPECIFIED_AND_FUTURE -> {
+                val midnight = requireNotNull(date).atStartOfDay(AttendanceHistory.zone).toInstant()
+                if (gray && midnight <= history.now) {
+                    RuleEditCommand.FromOccurrence(sourceUids.associateWith { history.earliest(midnight) }, attendance)
+                } else RuleEditCommand.FromDate(sourceUids, date, attendance)
+            }
             AttendanceEditScope.ONLY_THIS_OCCURRENCE -> RuleEditCommand.InstancesBySource(
-                sourceUids = sourceUids,
-                instanceKeysBySourceUid = selected.groupBy(SourceCalendarOccurrence::sourceUid)
-                    .mapValues { (_, items) -> items.map(SourceCalendarOccurrence::instanceKey).toSet() },
-                state = attendance,
+                sourceUids, grouped.mapValues { (_, items) -> items.map { it.instanceKey }.toSet() }, attendance,
             )
         }
-        val existing = GroupAttendanceRuleResolver.materialize(currentLedger, occurrences).associateBy(SyncRule::sourceUid)
-        val ensuredRules = sourceUids.map { sourceUid ->
-            existing[sourceUid] ?: SyncRule(sourceUid)
-        }
+        if (!history.allows(command)) return SourceAttendanceRuleResult.Invalid(message(993))
+        val existing = materializedRules(currentLedger).associateBy { it.sourceUid }
+        val ensuredRules = sourceUids.map { existing[it] ?: SyncRule(it) }
         val nextRules = RuleLedgerEditor.apply(
-                RuleLedgerEditor.apply(currentLedger.rules.filterNot { it.sourceUid in sourceUids } + ensuredRules, command),
-                RuleEditCommand.InstancesBySource(sourceUids, selected.groupBy { it.sourceUid }.mapValues { (_, items) -> items.map { it.instanceKey }.toSet() }, attendance),
-            )
+            currentLedger.rules.filterNot { it.sourceUid in sourceUids } + ensuredRules, command, history,
+        )
+
+        // Gruppenzeitlinie nur für eindeutige Originaltitel der Anker. Keine künstlichen Einzelregeln.
+        val uniqueTitles = occurrences.filter { it.isEligible }.groupBy { it.sourceUid }.mapValues { (_, items) ->
+            items.map { it.title }.distinctBy(SourceCourseGroupKey::fromTitle).singleOrNull()?.takeIf(String::isNotBlank)
+        }
+        val starts = anchors.filter { uniqueTitles[it.sourceUid] != null }
+            .groupBy { SourceCourseGroupKey.fromTitle(it.title) }.values.associate { items ->
+                val start = if (scope == AttendanceEditScope.SPECIFIED_AND_FUTURE && date != null) {
+                    date.atStartOfDay(AttendanceHistory.zone).toInstant()
+                } else items.minOf { it.startsAt }
+                items.first().title to if (gray) history.earliest(start) else start
+            }
+        val nextLedger = currentLedger.copy(
+            rules = nextRules,
+            groupRules = GroupAttendanceRuleEditor.apply(currentLedger.groupRules, starts.keys, command, starts, history),
+        )
         return SourceAttendanceRuleResult.Applied(
-            rules = currentLedger.copy(
-                rules = nextRules,
-                groupRules = GroupAttendanceRuleEditor.apply(
-                    currentLedger.groupRules,
-                    selected.map(SourceCalendarOccurrence::title).toSet(),
-                    command,
-                    anchors.groupBy(SourceCalendarOccurrence::title).mapValues { (_, items) -> items.minOf(SourceCalendarOccurrence::startsAt) },
-                ),
-            ),
+            rules = nextLedger,
             sourceUids = sourceUids,
             favoriteAction = favoriteAction,
             affectedOccurrences = selected.map { it.identity }.toSet(),

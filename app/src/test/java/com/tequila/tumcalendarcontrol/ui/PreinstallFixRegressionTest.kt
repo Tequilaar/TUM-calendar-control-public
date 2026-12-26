@@ -60,8 +60,9 @@ class PreinstallFixRegressionTest {
         state.pendingAttendanceScope = AttendanceEditScope.ONLY_THIS_OCCURRENCE
         state.confirmAttendance()
         assertTrue(state.ruleLedger.rules.single().instanceOverrides.containsKey("instance-a"))
-        // Seit 1.0.0 Bereichsspeicherung fügt direkt zur Ausgabe hinzu; nicht wieder abwählen.
-        assertTrue(item().identity in state.selectedSourceOccurrences)
+        // Die Einzelregel ist gespeichert. Erst die ausdrückliche Auswahl erlaubt eine Vorschau.
+        assertTrue(state.selectedSourceOccurrences.isEmpty())
+        state.toggleSourceOccurrenceSelection(item().identity)
         state.prepareCalendarWrite()
         assertEquals(AttendanceState.MUST_ATTEND, state.currentDesiredEvents().single().attendanceState)
     }

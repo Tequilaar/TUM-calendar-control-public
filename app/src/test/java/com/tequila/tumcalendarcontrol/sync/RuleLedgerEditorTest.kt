@@ -15,11 +15,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuleLedgerEditorTest {
+    private val history = AttendanceHistory(Instant.parse("2026-10-01T00:00:00Z"), listOf(
+        occurrence("2026-10-17T08:00:00Z"),
+        occurrence("2026-10-20T08:00:00Z").copy(instanceKey = "a-instance"),
+        occurrence("2026-10-20T08:00:00Z").copy(sourceUid = "synthetic-b", instanceKey = "b-instance"),
+    ))
     private val firstCourse = SyncRule("synthetic-a", true, AttendanceState.CHOOSE_TO_ATTEND)
     private val secondCourse = SyncRule("synthetic-b", false, AttendanceState.MUST_ATTEND)
 
     @Test fun `从日期起批量编辑不改写此前实例`() {
-        val updated = RuleLedgerEditor.apply(listOf(firstCourse, secondCourse), RuleEditCommand.FromDate(setOf("synthetic-a", "synthetic-b"), LocalDate.parse("2026-10-10"), AttendanceState.STOP_ATTENDING))
+        val updated = RuleLedgerEditor.apply(listOf(firstCourse, secondCourse), RuleEditCommand.FromDate(setOf("synthetic-a", "synthetic-b"), LocalDate.parse("2026-10-10"), AttendanceState.STOP_ATTENDING), history)
         val rule = updated.first()
         assertEquals(AttendanceState.CHOOSE_TO_ATTEND, SyncRuleResolver.resolve(rule, occurrence("2026-10-03T08:00:00Z"), ZoneOffset.UTC))
         assertEquals(AttendanceState.STOP_ATTENDING, SyncRuleResolver.resolve(rule, occurrence("2026-10-10T08:00:00Z"), ZoneOffset.UTC))
@@ -28,7 +33,7 @@ class RuleLedgerEditorTest {
 
     @Test fun `整课与单次编辑可以批量应用于全部来源课程`() {
         val all = RuleLedgerEditor.apply(listOf(firstCourse, secondCourse), RuleEditCommand.WholeCourse(setOf("synthetic-a", "synthetic-b"), AttendanceState.MUST_ATTEND))
-        val one = RuleLedgerEditor.apply(all, RuleEditCommand.Instances(setOf("synthetic-a"), setOf("2026-10-17T08:00:00Z"), AttendanceState.STOP_ATTENDING))
+        val one = RuleLedgerEditor.apply(all, RuleEditCommand.Instances(setOf("synthetic-a"), setOf("2026-10-17T08:00:00Z"), AttendanceState.STOP_ATTENDING), history)
         assertEquals(AttendanceState.MUST_ATTEND, one.first().defaultState)
         assertEquals(AttendanceState.STOP_ATTENDING, one.first().instanceOverrides.getValue("2026-10-17T08:00:00Z"))
         assertEquals(AttendanceState.MUST_ATTEND, one.last().defaultState)
@@ -42,6 +47,7 @@ class RuleLedgerEditorTest {
                 instanceKeysBySourceUid = mapOf("synthetic-a" to setOf("a-instance"), "synthetic-b" to setOf("b-instance")),
                 state = AttendanceState.STOP_ATTENDING,
             ),
+            history,
         )
         assertEquals(AttendanceState.STOP_ATTENDING, updated.first().instanceOverrides["a-instance"])
         assertEquals(null, updated.first().instanceOverrides["b-instance"])

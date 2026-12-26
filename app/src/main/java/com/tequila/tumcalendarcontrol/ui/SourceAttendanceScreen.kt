@@ -37,8 +37,12 @@ private val TextInset = Modifier.padding(horizontal = 4.dp)
  */
 @Composable
 fun SourceAttendanceScreen(state: CalendarControlState) {
+    HistoryDialog(state)
+    val gray = if (state.individualAttendanceMode) {
+        state.individualAttendanceDrafts.values.any { it.attendance == AttendanceState.STOP_ATTENDING }
+    } else state.pendingSourceAttendance == AttendanceState.STOP_ATTENDING
     val colors = LocalDesignColors.current
-    val selection = state.selectedSourceOccurrences
+    val selection = state.sourceWorkflow.editorSelection
     DesignActionPage(tr(message(592)), onAction = state::confirmSourceAttendance, actionTag = "source-attendance-save", contentTag = "source-attendance-content") {
         DesignText(tr(message(583, selection.size)), 20, TextInset)
         DesignText(tr(message(584)), 12, TextInset, muted = true)
@@ -76,7 +80,8 @@ fun SourceAttendanceScreen(state: CalendarControlState) {
         }
         // Bereich gilt für beide Bearbeitungsarten; Resolver verhindert rückwirkende graue Regeln.
         DesignSection(tr(message(195)), TextInset)
-        AttendanceEditScope.entries.forEach { scope ->
+        if (gray) DesignText(tr(message(992)), 12, TextInset, muted = true)
+        AttendanceEditScope.entries.filterNot { gray && it == AttendanceEditScope.ALL_OCCURRENCES }.forEach { scope ->
             DesignChoice(tr(scope.label), scope == state.pendingSourceAttendanceScope, Modifier.testTag("source-scope-${scope.name}"), detail = tr(scope.description)) {
                 state.pendingSourceAttendanceScope = scope
             }
