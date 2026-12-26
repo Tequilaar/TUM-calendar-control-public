@@ -20,15 +20,17 @@ data class RuleLedgerBackupSummary(val ruleCount: Int, val groupRuleCount: Int, 
 
 object RuleLedgerBackupCodec {
     private const val HEADER = "tum-calendar-rule-backup-v3"
+    private const val SINGLE_HEADER = "tum-calendar-rule-backup-v4"
     private val LEGACY = mapOf("tum-calendar-rule-backup-v1" to "v1", "tum-calendar-rule-backup-v2" to "v2")
     const val MAX_CHARS = 1_000_000
 
-    /** v3 schützt den vollständigen v2-Inhalt gegen versehentlichen Verlust ganzer Zeilen. */
+    /** v3 schützt den v2-Inhalt, v4 den v3-Inhalt mit zeitunabhängigen Einzelankern. */
     fun encode(ledger: RuleLedger): String {
         val body = RuleLedgerCodec.encode(
             RuleLedger(rules = ledger.rules, manualEvents = ledger.manualEvents, groupRules = ledger.groupRules),
         )
-        return "$HEADER\n${checksum(body)}\n$body"
+        val header = if (body.substringBefore('\n') == "v3") SINGLE_HEADER else HEADER
+        return "$header\n${checksum(body)}\n$body"
     }
 
     /** Übertragungsprüfung, keine Signatur oder Verschlüsselung. */
@@ -42,9 +44,10 @@ object RuleLedgerBackupCodec {
         val document = text.removePrefix("\uFEFF").replace("\r\n", "\n")
         val header = document.substringBefore('\n')
         val data = document.substringAfter('\n', "")
-        val body = if (header == HEADER) {
+        val body = if (header == HEADER || header == SINGLE_HEADER) {
+            val expected = if (header == SINGLE_HEADER) "v3" else "v2"
             val payload = data.substringAfter('\n', "")
-            if (payload.substringBefore('\n') != "v2" || data.substringBefore('\n') != checksum(payload)) return null
+            if (payload.substringBefore('\n') != expected || data.substringBefore('\n') != checksum(payload)) return null
             payload
         } else {
             val version = LEGACY[header] ?: return null

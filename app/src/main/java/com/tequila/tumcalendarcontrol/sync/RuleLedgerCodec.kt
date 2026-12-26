@@ -16,10 +16,15 @@ import java.util.Base64
 
 object RuleLedgerCodec {
     private const val VERSION = "v2"
-    private val SUPPORTED_VERSIONS = setOf("v1", VERSION)
+    private const val SINGLE_VERSION = "v3"
+    private val SUPPORTED_VERSIONS = setOf("v1", VERSION, SINGLE_VERSION)
+
+    /** Alte Leser dürfen neue Einzelanker nicht mit zeitbasierten Schlüsseln fortschreiben. */
+    private fun RuleLedger.hasSingleKeys(): Boolean =
+        rules.any { SINGLE_KEY in it.instanceOverrides } || mappings.any { it.identity.instanceKey == SINGLE_KEY }
 
     fun encode(ledger: RuleLedger): String = buildList {
-        add(VERSION)
+        add(if (ledger.hasSingleKeys()) SINGLE_VERSION else VERSION)
         ledger.rules.sortedBy(SyncRule::sourceUid).forEach { rule ->
             add(listOf("r", pack(rule.sourceUid), rule.legacyFixplatzFlag, rule.defaultState.name, rule.stopAttendingFrom ?: "").joinToString("|"))
             rule.futureStateOverrides.toSortedMap().forEach { (date, state) -> add(listOf("f", pack(rule.sourceUid), date, state.name).joinToString("|")) }
@@ -57,6 +62,7 @@ object RuleLedgerCodec {
         }
         return try {
             val ledger = parse(lines)
+            if ((version == SINGLE_VERSION) != ledger.hasSingleKeys()) return StorageRead.failed(StorageStatus.UNSUPPORTED)
             StorageRead.valid(ledger, ledger == RuleLedger())
         } catch (_: StorageBlocked) {
             StorageRead.failed(StorageStatus.UNSUPPORTED)

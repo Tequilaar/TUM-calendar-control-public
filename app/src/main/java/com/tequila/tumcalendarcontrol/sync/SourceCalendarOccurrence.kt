@@ -16,6 +16,9 @@ data class SourceOccurrenceIdentity(
     val instanceKey: String,
 )
 
+/** LEGACY trägt keine Aussage über den Serientyp. Namen sind Teil des v2-Snapshotformats. */
+enum class SourceInstanceKind { LEGACY, SINGLE, SERIES }
+
 data class SourceCalendarOccurrence(
     val sourceUid: String,
     val instanceKey: String,
@@ -24,6 +27,7 @@ data class SourceCalendarOccurrence(
     val endsAt: Instant,
     val isCancelled: Boolean,
     val location: String = "",
+    val kind: SourceInstanceKind = SourceInstanceKind.LEGACY,
 ) {
     /** Nur aktive Quelltermine mit stabiler Identität sind auswählbar. Anmeldung bleibt unbekannt. */
     val isEligible: Boolean get() = !isCancelled && sourceUid.isNotBlank() && instanceKey.isNotBlank()
