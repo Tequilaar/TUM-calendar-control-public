@@ -15,8 +15,8 @@ permissions:
 
 jobs:
   verify:
-    # Wie bei der Aufnahme der Roborazzi-Baselines auf macOS mit ARM64 prüfen.
-    runs-on: macos-15
+    # Feste Linux-Version mit Android SDK. Dieselben Bilddateien und Prüfregeln wie lokal.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       TZ: Europe/Berlin
