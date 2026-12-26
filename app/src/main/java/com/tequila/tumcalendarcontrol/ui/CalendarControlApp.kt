@@ -70,6 +70,11 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         StorageRecovery(language, ledgerRead.status) { readAttempt++ }
         return
     }
+    val connectionRead = remember(context, readAttempt) { privateSyncConfigurationStore.read() }
+    if (connectionRead.value == null) {
+        StorageRecovery(language, connectionRead.status) { readAttempt++ }
+        return
+    }
     val courseOverridePreferences = remember(context) { CourseOverridePreferences(context) }
     val userDataPersistence = remember(ruleLedgerPreferences, courseOverridePreferences) {
         UserDataPersistence { ledger, courses ->
@@ -89,7 +94,7 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             initialProfile = profilePreferences.load(),
             initialAppearance = appearancePreferences.load(),
             initialSyncDestinations = syncDestinationPreferences.load(),
-            initialPrivateSyncConfiguration = privateSyncConfigurationStore.load(),
+            initialPrivateSyncConfiguration = connectionRead.required(),
             initialRuleLedger = ledgerRead.required(),
             initialSourceCheckSettings = sourceCheckSettingsStore.loadSettings(),
             initialSourceCheckStatus = sourceCheckSettingsStore.loadStatus(),
@@ -257,8 +262,6 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
                     }
                     // Widgets zeigen geschriebene Termine: nach gespeicherter Ausgabe/Bereinigung neu zeichnen.
                     ScheduleWidgets.refreshAll(context)
-                    runCatching { privateSyncConfigurationStore.save(state.privateSyncConfiguration) }
-                        .onFailure { state.feedback = message(219) }
                     if (it.requiresGoogleReauthorization && !googleToken.isNullOrBlank()) {
                         state.invalidateGoogleAuthorizationAfterUnauthorized()
                         googleAuthorizationCoordinator.clearRejectedAccessToken(googleToken) { cleared ->

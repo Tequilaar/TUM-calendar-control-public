@@ -25,6 +25,7 @@ class PlatformManagedSyncRunner(private val context: Context, private val engine
     /** Lesender Abgleich von der Bereinigungsseite; kein ensure/Erstellen und keine Löschung vorhandener Zuordnungen. */
     fun readCleanupCatalog(mappings: List<StoredEventMapping>, targets: Set<OutputTarget>, configuration: PrivateSyncConfiguration, googleAccessToken: String?): CleanupCatalogReadResult {
         RuleLedgerPreferences(context).load()
+        requireCurrentConfiguration(configuration)
         val bindings = buildList {
             if (OutputTarget.LOCAL_CALENDAR in targets) {
                 val resolution = AndroidLocalCalendarTarget(context.contentResolver).resolveExisting(configuration.localCalendarId)
@@ -63,6 +64,12 @@ class PlatformManagedSyncRunner(private val context: Context, private val engine
         scope: ManagedEventCleanupScope = ManagedEventCleanupScope.AllManagedEvents,
     ): PlatformManagedSyncOutcome = run(emptyList(), mappings, targets, configuration, googleAccessToken, rollback = true, cleanupScope = scope)
 
+    private fun requireCurrentConfiguration(expected: PrivateSyncConfiguration): PrivateSyncConfigurationStore {
+        val stored = PrivateSyncConfigurationStore(context)
+        if (stored.load() != expected) throw StorageBlocked(StorageStatus.UNAVAILABLE)
+        return stored
+    }
+
     private fun run(
         desired: List<DesiredCalendarEvent>,
         mappings: List<StoredEventMapping>,
@@ -75,6 +82,7 @@ class PlatformManagedSyncRunner(private val context: Context, private val engine
     ): PlatformManagedSyncOutcome {
         // Vor jeder Zielvorbereitung prüfen, nicht erst beim ersten Checkpoint.
         RuleLedgerPreferences(context).load()
+        val configurationStore = requireCurrentConfiguration(configuration)
         var nextConfiguration = configuration
         val bindings = mutableListOf<TargetBinding>()
         val failures = mutableListOf<TargetSyncResult>()
@@ -116,8 +124,7 @@ class PlatformManagedSyncRunner(private val context: Context, private val engine
             }
         }
         // Geprüftes Ziel vor Terminen speichern, damit es nach Prozessende wieder auffindbar ist.
-        val configurationStore = PrivateSyncConfigurationStore(context)
-        configurationStore.save(configurationStore.load().copy(localCalendarId = nextConfiguration.localCalendarId, googleCalendarId = nextConfiguration.googleCalendarId))
+        if (nextConfiguration != configuration) configurationStore.save(nextConfiguration, expected = configuration)
         val completed = if (rollback) engine.rollback(mappings, bindings, cleanupScope) else engine.execute(desired, mappings, bindings, control, RuleLedgerPreferences(context)::checkpointMappings)
         return PlatformManagedSyncOutcome(
             result = completed.copy(targetResults = completed.targetResults + failures),

@@ -1,53 +1,86 @@
 /*
- * Aufgabe: Private Synchronisierungskonfiguration Keystore-verschlüsselt in privaten Präferenzen speichern.
- * Ein-/Ausgabe: Private Konfiguration -> verschlüsselte Wiederherstellung aus privaten Präferenzen.
- * Nebenwirkungen: Nur Keystore-verschlüsselte app-private Speicherung.
- * Nicht zuständig: Token-Austausch, automatische Sicherung, Export privater Adressen oder Wiederherstellung auf anderen Geräten.
+ * Aufgabe: geschützte Verbindungen lesen und nur über gültigen Bestand schreiben.
+ * Ein-/Ausgabe: bekannte verschlüsselte Feldsätze -> Konfiguration oder expliziter Fehler.
+ * Nebenwirkungen: private Präferenzen, neuer Keystore-Schlüssel nur bei Ersteinrichtung.
+ * Nicht zuständig: Token, Export, erneute Autorisierung oder Zielerstellung.
  */
 package com.tequila.tumcalendarcontrol.sync
 
-import com.tequila.tumcalendarcontrol.i18n.message
-
 import android.content.Context
 
-class PrivateSyncConfigurationStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
-    private val cipher = KeystoreTextCipher()
+class PrivateSyncConfigurationStore(
+    context: Context,
+    private val cipher: KeystoreTextCipher = KeystoreTextCipher(),
+) {
+    private val app = context.applicationContext
+    private val preferences = app.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    fun load(): PrivateSyncConfiguration = runCatching {
-        PrivateSyncConfiguration(
-            tumSubscriptionUrl = preferences.getString(KEY_TUM_URL, null)?.let(cipher::decrypt).orEmpty(),
-            sourceRangeStartDate = preferences.getString(KEY_SOURCE_RANGE_START, null)?.let(cipher::decrypt).orEmpty(),
-            sourceRangeEndDate = preferences.getString(KEY_SOURCE_RANGE_END, null)?.let(cipher::decrypt).orEmpty(),
-            googleOAuthClientId = preferences.getString(KEY_GOOGLE_CLIENT_ID, null)?.let(cipher::decrypt).orEmpty(),
-            googleCalendarName = preferences.getString(KEY_GOOGLE_CALENDAR_NAME, null)?.let(cipher::decrypt)
-                ?: PrivateSyncConfiguration.DEFAULT_GOOGLE_CALENDAR_NAME,
-            localCalendarId = preferences.getString(KEY_LOCAL_CALENDAR_ID, null)?.let(cipher::decrypt).orEmpty(),
-            googleCalendarId = preferences.getString(KEY_GOOGLE_CALENDAR_ID, null)?.let(cipher::decrypt).orEmpty(),
-        )
-    }.getOrElse { PrivateSyncConfiguration() }
+    /** Drei historische Feldsätze sind gültig. Ein einzelnes fehlendes Feld ist keine leere Verbindung. */
+    internal fun read(): StorageRead<PrivateSyncConfiguration> = synchronized(LOCK) {
+        storageRead {
+            val keys = preferences.all.keys
+            if (keys.isEmpty()) return@storageRead StorageRead.initial(PrivateSyncConfiguration())
+            if (keys.any { it !in ALL }) return@storageRead StorageRead.failed(StorageStatus.UNSUPPORTED)
+            if (keys != ORIGINAL && keys != WITH_TARGETS && keys != ALL) {
+                return@storageRead StorageRead.failed(StorageStatus.DAMAGED)
+            }
+            fun field(key: String) = if (key in keys) {
+                cipher.decrypt(preferences.getString(key, null) ?: throw StorageBlocked(StorageStatus.DAMAGED))
+            } else ""
+            val config = PrivateSyncConfiguration(
+                tumSubscriptionUrl = field(URL), sourceRangeStartDate = field(START), sourceRangeEndDate = field(END),
+                googleOAuthClientId = field(CLIENT), googleCalendarName = field(NAME),
+                localCalendarId = field(LOCAL), googleCalendarId = field(GOOGLE),
+            )
+            if (config.validate().isNotEmpty()) return@storageRead StorageRead.failed(StorageStatus.DAMAGED)
+            StorageRead.valid(config, config == PrivateSyncConfiguration())
+        }
+    }
 
-    fun save(configuration: PrivateSyncConfiguration) {
-        require(configuration.validate().isEmpty()) { message(116) }
-        check(preferences.edit()
-            .putString(KEY_TUM_URL, cipher.encrypt(configuration.tumSubscriptionUrl.trim()))
-            .putString(KEY_SOURCE_RANGE_START, cipher.encrypt(configuration.sourceRangeStartDate.trim()))
-            .putString(KEY_SOURCE_RANGE_END, cipher.encrypt(configuration.sourceRangeEndDate.trim()))
-            .putString(KEY_GOOGLE_CLIENT_ID, cipher.encrypt(configuration.googleOAuthClientId.trim()))
-            .putString(KEY_GOOGLE_CALENDAR_NAME, cipher.encrypt(configuration.googleCalendarName.trim()))
-            .putString(KEY_LOCAL_CALENDAR_ID, cipher.encrypt(configuration.localCalendarId.trim()))
-            .putString(KEY_GOOGLE_CALENDAR_ID, cipher.encrypt(configuration.googleCalendarId.trim()))
-            .commit()) { message(117) }
+    fun load(): PrivateSyncConfiguration = read().required()
+
+    /** Bei veralteten Hintergrundantworten die inzwischen gespeicherten Angaben nicht überschreiben. */
+    fun save(configuration: PrivateSyncConfiguration, expected: PrivateSyncConfiguration? = null) {
+        synchronized(LOCK) {
+            require(configuration.validate().isEmpty())
+            val before = read()
+            val current = before.required()
+            if (expected != null && current != expected) throw StorageBlocked(StorageStatus.UNAVAILABLE)
+            if (before.status != StorageStatus.ABSENT && current == configuration) return
+            val original = preferences.all
+            val first = before.status == StorageStatus.ABSENT && !SourceCheckSettingsStore.hasProtectedData(app)
+            val fields = linkedMapOf(
+                URL to configuration.tumSubscriptionUrl, START to configuration.sourceRangeStartDate,
+                END to configuration.sourceRangeEndDate, CLIENT to configuration.googleOAuthClientId,
+                NAME to configuration.googleCalendarName, LOCAL to configuration.localCalendarId,
+                GOOGLE to configuration.googleCalendarId,
+            )
+            val update = preferences.edit()
+            fields.forEach { (key, value) ->
+                val encrypted = cipher.encrypt(value.trim(), firstSetup = first && key == URL)
+                update.putString(key, encrypted)
+            }
+            if (!runCatching { update.commit() }.getOrDefault(false)) {
+                val restore = preferences.edit()
+                ALL.forEach { restore.putString(it, original[it] as? String) }
+                restore.commit()
+                throw StorageBlocked(StorageStatus.UNAVAILABLE)
+            }
+        }
     }
 
     private companion object {
         const val FILE_NAME = "private_sync_configuration"
-        const val KEY_TUM_URL = "tum_subscription_url"
-        const val KEY_SOURCE_RANGE_START = "source_range_start"
-        const val KEY_SOURCE_RANGE_END = "source_range_end"
-        const val KEY_GOOGLE_CLIENT_ID = "google_oauth_client_id"
-        const val KEY_GOOGLE_CALENDAR_NAME = "google_calendar_name"
-        const val KEY_LOCAL_CALENDAR_ID = "local_calendar_id"
-        const val KEY_GOOGLE_CALENDAR_ID = "google_calendar_id"
+        const val URL = "tum_subscription_url"
+        const val START = "source_range_start"
+        const val END = "source_range_end"
+        const val CLIENT = "google_oauth_client_id"
+        const val NAME = "google_calendar_name"
+        const val LOCAL = "local_calendar_id"
+        const val GOOGLE = "google_calendar_id"
+        val ORIGINAL = setOf(URL, CLIENT, NAME)
+        val WITH_TARGETS = ORIGINAL + setOf(LOCAL, GOOGLE)
+        val ALL = WITH_TARGETS + setOf(START, END)
+        val LOCK = Any()
     }
 }

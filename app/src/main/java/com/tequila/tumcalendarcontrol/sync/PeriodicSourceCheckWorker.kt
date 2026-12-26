@@ -32,12 +32,22 @@ import androidx.work.WorkerParameters
 import java.time.Instant
 
 class PeriodicSourceCheckWorker(appContext: Context, parameters: WorkerParameters) : Worker(appContext, parameters) {
-    override fun doWork(): Result {
-        val configuration = PrivateSyncConfigurationStore(applicationContext).load()
+    override fun doWork(): Result = try {
+        checkSource()
+    } catch (error: StorageBlocked) {
+        if (error.status == StorageStatus.UNAVAILABLE) Result.retry() else Result.failure()
+    }
+
+    private fun checkSource(): Result {
         val store = SourceCheckSettingsStore(applicationContext)
         if (!store.loadSettings().enabled) return Result.success()
+        store.readStatus().required()
+        val configuration = PrivateSyncConfigurationStore(applicationContext).load()
         if (!configuration.hasTumSubscription) {
-            store.recordFailure(Instant.now(), SourceCheckResult.NEEDS_CONFIGURATION)
+            // Bei noch fehlendem Schlüssel auch für Fehlerstatus keinen Schlüssel erzeugen.
+            if (PrivateSyncConfigurationStore(applicationContext).read().status != StorageStatus.ABSENT) {
+                store.recordFailure(Instant.now(), SourceCheckResult.NEEDS_CONFIGURATION)
+            }
             return Result.success()
         }
         return when (val result = ReadOnlyIcalImportService().preview(configuration.tumSubscriptionUrl)) {

@@ -18,10 +18,17 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class KeystoreTextCipher {
-    fun encrypt(plainText: String): String {
+class KeystoreTextCipher internal constructor(
+    private val lookup: () -> SecretKey?,
+    private val create: () -> SecretKey,
+) {
+    constructor() : this(::existingKey, ::createKey)
+
+    /** Nur die nachweislich erste Einrichtung darf den Schlüssel anlegen. */
+    fun encrypt(plainText: String, firstSetup: Boolean = false): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val key = lookup() ?: if (firstSetup) create() else throw StorageBlocked(StorageStatus.KEY_MISSING)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
         val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
         val payload = ByteBuffer.allocate(1 + cipher.iv.size + encrypted.size)
             .put(cipher.iv.size.toByte()).put(cipher.iv).put(encrypted).array()
@@ -29,6 +36,19 @@ class KeystoreTextCipher {
     }
 
     fun decrypt(encodedPayload: String): String {
+        val key = lookup() ?: throw StorageBlocked(StorageStatus.KEY_MISSING)
+        return try {
+            decryptPayload(encodedPayload, key)
+        } catch (_: java.security.InvalidKeyException) {
+            throw StorageBlocked(StorageStatus.UNAVAILABLE)
+        } catch (_: java.security.GeneralSecurityException) {
+            throw StorageBlocked(StorageStatus.DECRYPTION_FAILED)
+        } catch (_: IllegalArgumentException) {
+            throw StorageBlocked(StorageStatus.DAMAGED)
+        }
+    }
+
+    private fun decryptPayload(encodedPayload: String, key: SecretKey): String {
         val payload = Base64.decode(encodedPayload, Base64.NO_WRAP)
         require(payload.isNotEmpty()) { message(86) }
         val ivLength = payload[0].toInt() and 0xff
@@ -37,25 +57,28 @@ class KeystoreTextCipher {
         val iv = ByteArray(ivLength).also(buffer::get)
         val encrypted = ByteArray(buffer.remaining()).also(buffer::get)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_LENGTH_BITS, iv))
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_LENGTH_BITS, iv))
         return cipher.doFinal(encrypted).toString(Charsets.UTF_8)
     }
 
-    private fun getOrCreateKey(): SecretKey {
-        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE).apply {
-            init(
-                KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build(),
-            )
-        }.generateKey()
-    }
-
     private companion object {
+        fun existingKey(): SecretKey? {
+            val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val entry = store.getEntry(KEY_ALIAS, null) ?: return null
+            return (entry as? KeyStore.SecretKeyEntry)?.secretKey ?: throw StorageBlocked(StorageStatus.UNAVAILABLE)
+        }
+
+        fun createKey(): SecretKey =
+            KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE).apply {
+                init(
+                    KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
+                        .build(),
+                )
+            }.generateKey()
+
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "tum_calendar_private_sync_configuration_v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

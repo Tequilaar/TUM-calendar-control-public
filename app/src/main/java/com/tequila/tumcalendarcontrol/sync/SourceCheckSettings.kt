@@ -42,16 +42,24 @@ class SourceCheckSettingsStore(context: Context, private val cipher: KeystoreTex
         preferences.edit().putBoolean(KEY_ENABLED, settings.enabled).putString(KEY_CADENCE, settings.cadence.name).apply()
     }
 
-    fun loadStatus(): SourceCheckStatus = runCatching {
-        SourceCheckStatus(
-            checkedAt = preferences.getString(KEY_CHECKED_AT, null)?.let(cipher::decrypt)?.let(Instant::parse),
-            result = preferences.getString(KEY_RESULT, null)?.let(SourceCheckResult::valueOf) ?: SourceCheckResult.NEVER,
-        )
-    }.getOrElse { SourceCheckStatus() }
+    /** Fehler werden in der Anzeige als fehlgeschlagene Prüfung sichtbar, nie als neue Referenz gespeichert. */
+    internal fun readStatus(): StorageRead<SourceCheckStatus> = storageRead {
+        val time = preferences.getString(KEY_CHECKED_AT, null)
+        val result = preferences.getString(KEY_RESULT, null)
+        val previous = previousFingerprint()
+        if (time == null && result == null && previous == null) return@storageRead StorageRead.initial(SourceCheckStatus())
+        if (time == null || result == null) return@storageRead StorageRead.failed(StorageStatus.DAMAGED)
+        val kind = SourceCheckResult.entries.find { it.name == result }
+            ?: return@storageRead StorageRead.failed(StorageStatus.UNSUPPORTED)
+        StorageRead.valid(SourceCheckStatus(Instant.parse(cipher.decrypt(time)), kind))
+    }
 
-    fun previousFingerprint(): String? = preferences.getString(KEY_FINGERPRINT, null)?.let { runCatching { cipher.decrypt(it) }.getOrNull() }
+    fun loadStatus(): SourceCheckStatus = readStatus().value ?: SourceCheckStatus(result = SourceCheckResult.FAILED)
+
+    fun previousFingerprint(): String? = preferences.getString(KEY_FINGERPRINT, null)?.let(cipher::decrypt)
 
     fun recordSuccess(fingerprint: String, checkedAt: Instant): SourceCheckStatus {
+        readStatus().required()
         val previous = previousFingerprint()
         val result = when {
             previous == null -> SourceCheckResult.INITIAL
@@ -63,6 +71,7 @@ class SourceCheckSettingsStore(context: Context, private val cipher: KeystoreTex
     }
 
     fun recordFailure(checkedAt: Instant, result: SourceCheckResult): SourceCheckStatus {
+        readStatus().required()
         require(result == SourceCheckResult.FAILED || result == SourceCheckResult.NEEDS_CONFIGURATION)
         preferences.edit()
             .putString(KEY_CHECKED_AT, cipher.encrypt(checkedAt.toString()))
@@ -79,8 +88,13 @@ class SourceCheckSettingsStore(context: Context, private val cipher: KeystoreTex
             .apply()
     }
 
-    private companion object {
-        const val FILE_NAME = "source_check_settings"
+    internal companion object {
+        fun hasProtectedData(app: Context): Boolean {
+            val stored = app.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+            return stored.contains(KEY_FINGERPRINT) || stored.contains(KEY_CHECKED_AT)
+        }
+
+        private const val FILE_NAME = "source_check_settings"
         const val KEY_ENABLED = "enabled"
         const val KEY_CADENCE = "cadence"
         const val KEY_FINGERPRINT = "fingerprint"
