@@ -1009,4 +1009,5 @@
     <string name="msg_1007" formatted="false">"Frühere Teilnahme prüfen"</string>
     <string name="msg_1008" formatted="false">"Gespeicherte Kalendereinträge widersprechen sich. Diese Termine abwählen oder einzeln festlegen und die Vorschau erneut öffnen."</string>
     <string name="msg_1009" formatted="false">"{0} · {1} (Berliner Zeit)"</string>
+    <string name="msg_1010" formatted="false">"Widersprüchliche oder unvollständige Termine. Bitte die Quelle vor dem erneuten Lesen prüfen. Die bisherige Version bleibt erhalten."</string>
 </resources>

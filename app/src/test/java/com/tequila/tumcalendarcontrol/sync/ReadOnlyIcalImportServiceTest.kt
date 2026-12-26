@@ -71,6 +71,15 @@ class ReadOnlyIcalImportServiceTest {
         )
     }
 
+    @Test fun conflictingRecordsRejectTheReadWithoutDisclosingContent() {
+        val data = IcalFixtures.calendar(IcalFixtures.single, IcalFixtures.single + "\nSUMMARY:alternate")
+        val service = ReadOnlyIcalImportService(
+            fetcher = HttpsIcalSourceFetcher(transport = FakeTransport { IcalHttpResponse(200, data.toByteArray()) }),
+        )
+        assertEquals(IcalReadOnlyImportResult.Failure("来源记录冲突或例外信息不完整，已保留原版本。请核对来源后重新读取。"),
+            service.preview("https://synthetic.example.test/calendar"))
+    }
+
     private class FakeTransport(private val response: (URI) -> IcalHttpResponse) : IcalHttpTransport {
         override fun get(uri: URI, connectTimeoutMillis: Int, readTimeoutMillis: Int, maxBytes: Int): IcalHttpResponse = response(uri)
     }

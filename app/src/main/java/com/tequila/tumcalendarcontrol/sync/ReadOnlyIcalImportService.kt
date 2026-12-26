@@ -1,7 +1,7 @@
 /*
  * Aufgabe: Begrenzten HTTPS-Abruf und RFC-5545-Analyse zur lesenden bereinigten Vorschau kombinieren.
  * Ein-/Ausgabe: Expliziter Leseauftrag -> bereinigte Vorschau mit Kursen/Instanzen.
- * Nebenwirkungen: Keine externen Aktionen; reine Berechnung/Darstellung oder bestehende Aufrufrückmeldung.
+ * Nebenwirkungen: Angeforderter HTTPS-Abruf, keine Speicherung oder Kalenderänderung.
  * Nicht zuständig: Fixplatz-Ableitung, Quellentitel/URLs in Logs, Kalenderberechtigungen oder lokale/Google-Kalenderänderungen.
  */
 package com.tequila.tumcalendarcontrol.sync
@@ -50,7 +50,9 @@ class ReadOnlyIcalImportService(
                 windowStart = bounds.first,
                 windowEnd = bounds.second,
             )
-        }.getOrElse { return IcalReadOnlyImportResult.Failure(message(119)) }
+        }.getOrElse { error ->
+            return IcalReadOnlyImportResult.Failure(message(if (error is IcalSourceConflict) 1010 else 119))
+        }
         val occurrences = parsed.occurrences
         val eligible = occurrences.filter(SourceCalendarOccurrence::isEligible)
         val courses = SourceCourseCatalog.from(occurrences)

@@ -1009,4 +1009,5 @@
     <string name="msg_1007" formatted="false">"请核对历史课次的出席状态"</string>
     <string name="msg_1008" formatted="false">"各目标日历的已保存记录不一致。请先取消勾选这些课次，或逐次核对并单独设置出席状态，再重新预览。"</string>
     <string name="msg_1009" formatted="false">"{0} · 柏林时间 {1}"</string>
+    <string name="msg_1010" formatted="false">"来源记录冲突或例外信息不完整，已保留原版本。请核对来源后重新读取。"</string>
 </resources>

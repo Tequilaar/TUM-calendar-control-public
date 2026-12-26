@@ -1009,4 +1009,5 @@
     <string name="msg_1007" formatted="false">"Review past attendance"</string>
     <string name="msg_1008" formatted="false">"Saved calendar records disagree. Deselect these occurrences or set each one individually before previewing again."</string>
     <string name="msg_1009" formatted="false">"{0} · {1} (Berlin time)"</string>
+    <string name="msg_1010" formatted="false">"Conflicting or incomplete calendar entries. Check the source before reading it again. The previous version is unchanged."</string>
 </resources>
