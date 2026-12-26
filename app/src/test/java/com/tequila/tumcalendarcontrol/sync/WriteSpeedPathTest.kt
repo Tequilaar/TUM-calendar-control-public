@@ -77,7 +77,7 @@ class WriteSpeedPathTest {
     @Test fun `谷歌网关每次写入只核对一次日历归属`() {
         var calendarReads = 0
         val api = object : GoogleCalendarApi {
-            override fun getCalendar(calendarId: String): GoogleRemoteCalendar { calendarReads++; return GoogleRemoteCalendar(calendarId, GOOGLE_OWNERSHIP_DESCRIPTION) }
+            override fun getCalendar(calendarId: String): GoogleRemoteCalendar { calendarReads++; return GoogleRemoteCalendar(calendarId, GOOGLE_OWNERSHIP_DESCRIPTION, false, "owner") }
             override fun createCalendar(summary: String, description: String) = error("nicht erwartet")
             override fun findEventIdsByIdentity(calendarId: String, identityKey: String): List<String> = emptyList()
             override fun findAllManagedEventIds(calendarId: String): List<String> = emptyList()

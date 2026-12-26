@@ -34,14 +34,35 @@ sealed interface CalendarTargetResolution {
     data class Failure(val summary: String, val failureCode: TargetFailureCode? = null) : CalendarTargetResolution
 }
 
-/** Erst nach erteilter Synchronisierungsberechtigung aufrufen; ungültiges Ziel durch eigenen lokalen Kalender ersetzen. */
-class AndroidLocalCalendarTarget(private val resolver: ContentResolver) {
-    fun ensure(existingCalendarId: String): CalendarTargetResolution = runCatching {
-        val existing = existingCalendarId.takeIf(String::isNotBlank)
-        if (existing != null && AndroidLocalCalendarGateway(resolver).verifyOwnership(localRef(existing))) {
-            return CalendarTargetResolution.Success(localRef(existing))
+/** Alle lokalen Kandidaten im App-Konto prüfen. Keine Auswahl nach dem ersten Treffer. */
+private fun ContentResolver.localCandidates(): List<Pair<String, Boolean>> {
+    val c = AppOwnedCalendarContract
+    return query(CalendarContract.Calendars.CONTENT_URI,
+        arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.ACCOUNT_TYPE,
+            CalendarContract.Calendars.NAME, CalendarContract.Calendars.OWNER_ACCOUNT, CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+            CalendarContract.Calendars.IS_PRIMARY, CalendarContract.Calendars.DELETED),
+        "${CalendarContract.Calendars.ACCOUNT_NAME}=? AND ${CalendarContract.Calendars.ACCOUNT_TYPE}=? AND ${CalendarContract.Calendars.NAME}=?",
+        arrayOf(c.LOCAL_ACCOUNT_NAME, CalendarContract.ACCOUNT_TYPE_LOCAL, c.LOCAL_CALENDAR_NAME), null,
+    )?.use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) {
+                val valid = cursor.getLong(0) > 0 && cursor.getString(1) == c.LOCAL_ACCOUNT_NAME &&
+                    cursor.getString(2) == CalendarContract.ACCOUNT_TYPE_LOCAL && cursor.getString(3) == c.LOCAL_CALENDAR_NAME &&
+                    cursor.getString(4) == c.LOCAL_ACCOUNT_NAME && cursor.getInt(5) >= CalendarContract.Calendars.CAL_ACCESS_OWNER &&
+                    !cursor.isNull(6) && cursor.getInt(6) == 0 && cursor.getInt(7) == 0
+                add(cursor.getLong(0).toString() to valid)
+            }
         }
-        findExisting()?.let { return CalendarTargetResolution.Success(localRef(it)) }
+    } ?: error(message(38))
+}
+
+/** Keine Übernahme oder Ersatzanlage, auch nicht bei einem einzelnen Treffer mit gleichem Namen. */
+class AndroidLocalCalendarTarget(private val provider: ContentResolver, private val beforeRequest: () -> Unit = {}) {
+    private val resolver: ContentResolver get() = provider.also { beforeRequest() }
+
+    fun ensure(existingCalendarId: String, allowFirstCreation: Boolean = false): CalendarTargetResolution = runCatching {
+        if (existingCalendarId.isNotEmpty()) return resolveExisting(existingCalendarId)
+        if (!allowFirstCreation || resolver.localCandidates().isNotEmpty()) return CalendarTargetResolution.Failure(message(37))
         val values = ContentValues().apply {
             put(CalendarContract.Calendars.ACCOUNT_NAME, AppOwnedCalendarContract.LOCAL_ACCOUNT_NAME)
             put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
@@ -50,29 +71,21 @@ class AndroidLocalCalendarTarget(private val resolver: ContentResolver) {
             put(CalendarContract.Calendars.CALENDAR_COLOR, 0xFF0065BD.toInt())
             put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER)
             put(CalendarContract.Calendars.OWNER_ACCOUNT, AppOwnedCalendarContract.LOCAL_ACCOUNT_NAME)
+            put(CalendarContract.Calendars.IS_PRIMARY, 0)
             put(CalendarContract.Calendars.SYNC_EVENTS, 1)
         }
         val uri = resolver.insert(asSyncAdapter(CalendarContract.Calendars.CONTENT_URI), values)
             ?: error(message(35))
-        CalendarTargetResolution.Success(localRef(ContentUris.parseId(uri).toString()))
+        resolveExisting(ContentUris.parseId(uri).toString())
     }.getOrElse { CalendarTargetResolution.Failure(message(36)) }
 
     /** Bereinigung erstellt niemals Ersatzkalender; nur weiterhin nachweisbar eigene Ziele verwenden. */
     fun resolveExisting(existingCalendarId: String): CalendarTargetResolution = runCatching {
-        val resolvedId = existingCalendarId.takeIf(String::isNotBlank)
-            ?.takeIf { AndroidLocalCalendarGateway(resolver).verifyOwnership(localRef(it)) }
-            ?: findExisting()
-            ?: return CalendarTargetResolution.Failure(message(37))
-        CalendarTargetResolution.Success(localRef(resolvedId))
+        if (existingCalendarId.isBlank() || resolver.localCandidates().singleOrNull() != (existingCalendarId to true)) {
+            return CalendarTargetResolution.Failure(message(37))
+        }
+        CalendarTargetResolution.Success(localRef(existingCalendarId))
     }.getOrElse { CalendarTargetResolution.Failure(message(38)) }
-
-    private fun findExisting(): String? = resolver.query(
-        CalendarContract.Calendars.CONTENT_URI,
-        arrayOf(CalendarContract.Calendars._ID),
-        "${CalendarContract.Calendars.ACCOUNT_NAME}=? AND ${CalendarContract.Calendars.ACCOUNT_TYPE}=? AND ${CalendarContract.Calendars.NAME}=?",
-        arrayOf(AppOwnedCalendarContract.LOCAL_ACCOUNT_NAME, CalendarContract.ACCOUNT_TYPE_LOCAL, AppOwnedCalendarContract.LOCAL_CALENDAR_NAME),
-        null,
-    )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0).toString() else null }
 
     private fun localRef(id: String) = OwnedCalendarRef(OutputTarget.LOCAL_CALENDAR, id, AppOwnedCalendarContract.OWNERSHIP_MARKER)
 
@@ -84,30 +97,13 @@ class AndroidLocalCalendarTarget(private val resolver: ContentResolver) {
 }
 
 /** Termin-API prüft erneut Eigentum; keine Löschentscheidung nach Titel, Farbe oder Ort. */
-class AndroidLocalCalendarGateway(private val resolver: ContentResolver) : OwnedCalendarGateway {
-    /** Gateway lebt nur für eine Ausgabe; bestätigtes Eigentum wird darin nicht vor jedem Aufruf erneut abgefragt. */
-    private val verifiedCalendars = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+class AndroidLocalCalendarGateway(private val provider: ContentResolver, private val beforeRequest: () -> Unit = {}) : OwnedCalendarGateway {
+    private val resolver: ContentResolver get() = provider.also { beforeRequest() }
 
     override fun verifyOwnership(calendar: OwnedCalendarRef): Boolean {
-        if (calendar.calendarId in verifiedCalendars && calendar.target == OutputTarget.LOCAL_CALENDAR &&
-            calendar.ownershipMarker == AppOwnedCalendarContract.OWNERSHIP_MARKER) return true
-        return queryOwnership(calendar).also { if (it) verifiedCalendars += calendar.calendarId }
-    }
-
-    private fun queryOwnership(calendar: OwnedCalendarRef): Boolean {
         if (calendar.target != OutputTarget.LOCAL_CALENDAR || calendar.ownershipMarker != AppOwnedCalendarContract.OWNERSHIP_MARKER) return false
-        val id = calendar.calendarId.toLongOrNull() ?: return false
-        return resolver.query(
-            ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, id),
-            arrayOf(CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.Calendars.NAME),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            cursor.moveToFirst() && cursor.getString(0) == AppOwnedCalendarContract.LOCAL_ACCOUNT_NAME &&
-                cursor.getString(1) == CalendarContract.ACCOUNT_TYPE_LOCAL &&
-                cursor.getString(2) == AppOwnedCalendarContract.LOCAL_CALENDAR_NAME
-        } == true
+        if (calendar.calendarId.toLongOrNull() == null) return false
+        return resolver.localCandidates().singleOrNull() == (calendar.calendarId to true)
     }
 
     override fun create(calendar: OwnedCalendarRef, event: DesiredCalendarEvent): String {
@@ -160,11 +156,11 @@ class AndroidLocalCalendarGateway(private val resolver: ContentResolver) : Owned
         check(verifyOwnership(calendar)) { message(41) }
         return resolver.query(
             CalendarContract.Events.CONTENT_URI,
-            arrayOf(CalendarContract.Events._ID),
+            arrayOf(CalendarContract.Events._ID, CalendarContract.Events.SYNC_DATA1),
             "${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.DELETED}=0 AND ${CalendarContract.Events.SYNC_DATA1} IS NOT NULL AND ${CalendarContract.Events.DESCRIPTION}=?",
             arrayOf(calendar.calendarId, AppOwnedCalendarContract.eventDescription()),
             null,
-        )?.use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getLong(0).toString()) } } ?: error(message(43))
+        )?.use { cursor -> buildList { while (cursor.moveToNext()) if (cursor.getString(1).orEmpty().isManagedKey()) add(cursor.getLong(0).toString()) } } ?: error(message(43))
     }
 
     override fun update(calendar: OwnedCalendarRef, eventId: String, event: DesiredCalendarEvent) {
@@ -184,11 +180,11 @@ class AndroidLocalCalendarGateway(private val resolver: ContentResolver) : Owned
     private fun writeReminder(eventId: Long, minutes: Int?) {
         if (minutes == null) return
         resolver.delete(asSyncAdapter(CalendarContract.Reminders.CONTENT_URI), "${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(eventId.toString()))
-        if (minutes > 0) resolver.insert(asSyncAdapter(CalendarContract.Reminders.CONTENT_URI), ContentValues().apply {
+        if (minutes > 0) checkNotNull(resolver.insert(asSyncAdapter(CalendarContract.Reminders.CONTENT_URI), ContentValues().apply {
             put(CalendarContract.Reminders.EVENT_ID, eventId)
             put(CalendarContract.Reminders.MINUTES, minutes)
             put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-        })
+        }))
     }
 
     /** Kleinste Hinweis-Erinnerung (Alarm/Standard) je Termin-ID; Termine ohne Erinnerung fehlen in der Zuordnung. */
@@ -224,13 +220,22 @@ class AndroidLocalCalendarGateway(private val resolver: ContentResolver) : Owned
         }
     }
 
-    override fun remove(calendar: OwnedCalendarRef, eventId: String): ManagedEventRemovalOutcome {
+    override fun remove(calendar: OwnedCalendarRef, eventId: String) = removeChecked(calendar, eventId, null)
+
+    override fun removeChecked(calendar: OwnedCalendarRef, eventId: String, expectedKey: String?): ManagedEventRemovalOutcome {
         check(verifyOwnership(calendar)) { message(46) }
+        val selection = "${CalendarContract.Events._ID}=? AND ${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.DELETED}=0 AND ${CalendarContract.Events.DESCRIPTION}=?"
+        val args = arrayOf(eventId, calendar.calendarId, AppOwnedCalendarContract.eventDescription())
+        val key = resolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events.SYNC_DATA1),
+            selection, args, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return ManagedEventRemovalOutcome.ALREADY_ABSENT
+            cursor.getString(0).orEmpty().also { check(!cursor.moveToNext()) }
+        } ?: error(message(43))
+        check(key.isManagedKey() && (expectedKey == null || expectedKey == key))
         val removed = resolver.delete(asSyncAdapter(CalendarContract.Events.CONTENT_URI),
-            "${CalendarContract.Events._ID}=? AND ${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.SYNC_DATA1} IS NOT NULL AND ${CalendarContract.Events.DESCRIPTION}=?",
-            arrayOf(eventId, calendar.calendarId, AppOwnedCalendarContract.eventDescription()))
-        check(removed in 0..1) { message(47) }
-        return if (removed == 1) ManagedEventRemovalOutcome.REMOVED_NOW else ManagedEventRemovalOutcome.ALREADY_ABSENT
+            "$selection AND ${CalendarContract.Events.SYNC_DATA1}=?", args + key)
+        check(removed == 1) { message(47) }
+        return ManagedEventRemovalOutcome.REMOVED_NOW
     }
 
     private fun eventValues(calendar: OwnedCalendarRef, event: DesiredCalendarEvent) = ContentValues().apply {

@@ -20,7 +20,18 @@ private const val GOOGLE_API_BASE = "https://www.googleapis.com/calendar/v3"
 internal const val GOOGLE_OWNERSHIP_DESCRIPTION = "Created and owned by TUM Calendar Control. marker=tum-calendar-control"
 private const val GOOGLE_EVENT_IDENTITY_KEY = "tumEventKey"
 
-data class GoogleRemoteCalendar(val id: String, val description: String?)
+data class GoogleRemoteCalendar(
+    val id: String,
+    val description: String?,
+    val primary: Boolean? = null,
+    val accessRole: String? = null,
+) {
+    fun accepts(expected: String): Boolean =
+        expected.isNotBlank() && !expected.equals("primary", true) && id == expected &&
+            primary == false && accessRole in setOf("owner", "writer") && description == GOOGLE_OWNERSHIP_DESCRIPTION
+}
+
+internal fun String.isManagedKey() = length == 64 && all { it in '0'..'9' || it in 'a'..'f' }
 
 /** Aufgabe: stabile Google-Anfragephasen ohne URL, Kalender-ID oder Token. Ein-/Ausgabe: Adapterphase -> Anzeigehinweis. Keine Nebenwirkungen; keine Anfrageentscheidung, Diagnoseablage oder Antworttexte. */
 enum class GoogleCalendarRequestStage(val label: String) {
@@ -49,36 +60,34 @@ interface GoogleCalendarApi {
     fun createEvent(calendarId: String, event: DesiredCalendarEvent): String
     fun updateEvent(calendarId: String, eventId: String, event: DesiredCalendarEvent)
     fun deleteEvent(calendarId: String, eventId: String): ManagedEventRemovalOutcome
+    fun deleteChecked(calendarId: String, eventId: String, expectedKey: String?): ManagedEventRemovalOutcome =
+        if (expectedKey == null) deleteEvent(calendarId, eventId) else error(message(67))
     fun readEventFingerprint(calendarId: String, eventId: String, identity: ManagedEventIdentity): String? = null
     fun readManagedEvent(calendarId: String, eventId: String, identity: ManagedEventIdentity): DesiredCalendarEvent? = null
     /** Alle App-markierten Termine mit vergleichbaren Feldern, seitenweise; null = nicht unterstützt. */
     fun snapshotManagedEvents(calendarId: String): Map<String, List<ManagedEventSnapshot>>? = null
 }
 
-/** Nur zuvor erstellte Zweitkalender mit festem Marker akzeptieren; bei Ausfall eigenes Ziel erstellen, Seitenleistenanzeige unverändert. */
+/** Vorhandene Bindungen nie ersetzen. Erstmaliges Anlegen erfordert einen separat bestätigten Auftrag. */
 class GoogleCalendarTarget(private val api: GoogleCalendarApi) {
-    fun ensure(existingCalendarId: String, calendarName: String): CalendarTargetResolution = runCatching {
-        val existing = existingCalendarId.takeIf(String::isNotBlank)?.let(api::getCalendar)
-        val calendar = if (existing?.description == GOOGLE_OWNERSHIP_DESCRIPTION) existing else api.createCalendar(calendarName, GOOGLE_OWNERSHIP_DESCRIPTION)
-        CalendarTargetResolution.Success(OwnedCalendarRef(OutputTarget.GOOGLE_CALENDAR, calendar.id, AppOwnedCalendarContract.OWNERSHIP_MARKER))
-    }.getOrElse { error ->
-        CalendarTargetResolution.Failure(
-            summary = error.googleSafeSummary(message(59)),
-            failureCode = error.targetFailureCode(),
-        )
+    fun ensure(existingCalendarId: String, calendarName: String, allowFirstCreation: Boolean = false): CalendarTargetResolution {
+        if (existingCalendarId.isNotEmpty()) return resolveExisting(existingCalendarId)
+        if (!allowFirstCreation || calendarName.isBlank()) return CalendarTargetResolution.Failure(message(60))
+        return runCatching {
+            val created = api.createCalendar(calendarName, GOOGLE_OWNERSHIP_DESCRIPTION)
+            require(created.id.isNotBlank() && created.description == GOOGLE_OWNERSHIP_DESCRIPTION)
+            resolveExisting(created.id)
+        }.getOrElse { CalendarTargetResolution.Failure(it.googleSafeSummary(message(59)), it.targetFailureCode()) }
     }
 
-    /** Bereinigung verwendet nur vorhandene eigene Kalender; leere/ungültige ID führt zum Fehler, nie zur Neuerstellung. */
     fun resolveExisting(existingCalendarId: String): CalendarTargetResolution = runCatching {
-        val calendar = existingCalendarId.takeIf(String::isNotBlank)?.let(api::getCalendar)
-        require(calendar?.description == GOOGLE_OWNERSHIP_DESCRIPTION) { message(60) }
+        if (existingCalendarId.isBlank() || existingCalendarId.equals("primary", true)) {
+            return CalendarTargetResolution.Failure(message(60))
+        }
+        val calendar = api.getCalendar(existingCalendarId)
+        if (calendar == null || !calendar.accepts(existingCalendarId)) return CalendarTargetResolution.Failure(message(60))
         CalendarTargetResolution.Success(OwnedCalendarRef(OutputTarget.GOOGLE_CALENDAR, calendar.id, AppOwnedCalendarContract.OWNERSHIP_MARKER))
-    }.getOrElse { error ->
-        CalendarTargetResolution.Failure(
-            summary = error.googleSafeSummary(message(61)),
-            failureCode = error.targetFailureCode(),
-        )
-    }
+    }.getOrElse { CalendarTargetResolution.Failure(it.googleSafeSummary(message(61)), it.targetFailureCode()) }
 }
 
 /** Vor jeder Aktion festen Eigentumsmarker prüfen; Hauptkalender und unmarkierte Kalender ablehnen. */
@@ -97,7 +106,8 @@ class GoogleCalendarGateway(private val api: GoogleCalendarApi) : OwnedCalendarG
     override fun verifyOwnership(calendar: OwnedCalendarRef): Boolean {
         if (calendar.target != OutputTarget.GOOGLE_CALENDAR || calendar.ownershipMarker != AppOwnedCalendarContract.OWNERSHIP_MARKER) return false
         if (calendar.calendarId in verifiedCalendars) return true
-        return (api.getCalendar(calendar.calendarId)?.description == GOOGLE_OWNERSHIP_DESCRIPTION).also { if (it) verifiedCalendars += calendar.calendarId }
+        if (calendar.calendarId.isBlank() || calendar.calendarId.equals("primary", true)) return false
+        return (api.getCalendar(calendar.calendarId)?.accepts(calendar.calendarId) == true).also { if (it) verifiedCalendars += calendar.calendarId }
     }
 
     override fun snapshotManagedEvents(calendar: OwnedCalendarRef): Map<String, List<ManagedEventSnapshot>>? {
@@ -125,16 +135,19 @@ class GoogleCalendarGateway(private val api: GoogleCalendarApi) : OwnedCalendarG
         api.updateEvent(calendar.calendarId, eventId, event)
     }
 
-    override fun remove(calendar: OwnedCalendarRef, eventId: String): ManagedEventRemovalOutcome {
+    override fun remove(calendar: OwnedCalendarRef, eventId: String) = removeChecked(calendar, eventId, null)
+
+    override fun removeChecked(calendar: OwnedCalendarRef, eventId: String, expectedKey: String?): ManagedEventRemovalOutcome {
+        verifiedCalendars.remove(calendar.calendarId)
         check(verifyOwnership(calendar)) { message(65) }
-        return api.deleteEvent(calendar.calendarId, eventId)
+        return api.deleteChecked(calendar.calendarId, eventId, expectedKey)
     }
 }
 
 /** Kurzlebiger Token nur aus Konstruktor, nur im Prozess; Fehlermeldung ohne URL, Antworttext, Konto oder Token. */
 class GoogleCalendarRestApi(
     private val accessToken: String,
-    private val transport: GoogleCalendarHttpTransport = GoogleCalendarHttpTransport(),
+    private val transport: CalendarTransport = GoogleCalendarHttpTransport(),
 ) : GoogleCalendarApi {
     override fun readEventFingerprint(calendarId: String, eventId: String, identity: ManagedEventIdentity): String? {
         // Ohne Erinnerung (nicht verwaltete Erinnerungen zählen nicht als Abweichung).
@@ -150,10 +163,21 @@ class GoogleCalendarRestApi(
     }
     override fun getCalendar(calendarId: String): GoogleRemoteCalendar? {
         val response = transport.execute(GoogleCalendarRequestStage.CHECK_OWNED_CALENDAR, "GET", "/calendars/${calendarId.encodePath()}", null, accessToken)
-        if (response.statusCode == HttpURLConnection.HTTP_NOT_FOUND) return null
+        if (response.statusCode == 404 || response.statusCode == 410) return null
         response.requireSuccess()
         val json = JSONObject(response.body)
-        return GoogleRemoteCalendar(json.getString("id"), json.optString("description").takeIf(String::isNotBlank))
+        val remote = GoogleRemoteCalendar(json.getString("id"), json.optString("description"))
+        if (remote.id != calendarId || remote.description != GOOGLE_OWNERSHIP_DESCRIPTION) return remote
+        // Nur den gebundenen Eintrag prüfen, keine fremden Kalender auflisten.
+        val entryPath = listOf("users", "me", "calendarList", calendarId)
+            .joinToString(separator = "/", prefix = "/") { it.encodePath() }
+        val detail = transport.execute(GoogleCalendarRequestStage.CHECK_OWNED_CALENDAR, "GET",
+            "$entryPath?fields=id,primary,accessRole,deleted", null, accessToken)
+        if (detail.statusCode == 404 || detail.statusCode == 410) return null
+        val entry = JSONObject(detail.requireSuccess().body)
+        check(entry.getString("id") == calendarId && !entry.optBoolean("deleted", false))
+        return remote.copy(primary = if (entry.has("primary")) entry.getBoolean("primary") else false,
+            accessRole = entry.getString("accessRole"))
     }
 
     override fun createCalendar(summary: String, description: String): GoogleRemoteCalendar {
@@ -163,61 +187,46 @@ class GoogleCalendarRestApi(
         return GoogleRemoteCalendar(json.getString("id"), json.optString("description").takeIf(String::isNotBlank))
     }
 
-    override fun findEventIdsByIdentity(calendarId: String, identityKey: String): List<String> {
-        val encoded = java.net.URLEncoder.encode("$GOOGLE_EVENT_IDENTITY_KEY=$identityKey", Charsets.UTF_8.name())
-        val response = transport.execute(GoogleCalendarRequestStage.FIND_MANAGED_EVENTS, "GET", "/calendars/${calendarId.encodePath()}/events?singleEvents=true&privateExtendedProperty=$encoded", null, accessToken)
-        response.requireSuccess()
-        return JSONObject(response.body).optJSONArray("items")?.let { items ->
-            buildList { for (index in 0 until items.length()) add(items.getJSONObject(index).getString("id")) }
-        }.orEmpty()
+    /** Dieselbe vollständige Seitennavigation für Einzelidentität, Inventar und Schnellweg. */
+    private fun pages(calendarId: String, key: String? = null, content: Boolean = false, accept: (JSONObject, String) -> Unit) {
+        val visited = mutableSetOf<String>()
+        val stage = if (key == null) GoogleCalendarRequestStage.FIND_ALL_MANAGED_EVENTS else GoogleCalendarRequestStage.FIND_MANAGED_EVENTS
+        var token: String? = null
+        do {
+            token?.let { check(visited.add(it)) { message(66) } }
+            var path = googleManagedEventsPath(calendarId, token)
+            if (content) path = path.replace("items(id,extendedProperties)", "items(id,status,summary,location,start,end,colorId,extendedProperties,reminders)")
+            if (key != null) path += "&privateExtendedProperty=" + "$GOOGLE_EVENT_IDENTITY_KEY=$key".encodePath()
+            val json = JSONObject(transport.execute(stage, "GET", path, null, accessToken).requireSuccess().body)
+            val items = if (json.has("items")) json.getJSONArray("items") else JSONArray()
+            for (index in 0 until items.length()) {
+                val item = items.getJSONObject(index)
+                if (item.optString("status") == "cancelled") continue
+                val marker = item.optJSONObject("extendedProperties")?.optJSONObject("private")?.optString(GOOGLE_EVENT_IDENTITY_KEY)
+                if (key != null) check(marker == key) { message(67) }
+                if (marker == null || !marker.isManagedKey()) continue
+                check(item.getString("id").isNotBlank())
+                accept(item, marker)
+            }
+            token = if (json.has("nextPageToken")) json.getString("nextPageToken").also { check(it.isNotBlank()) } else null
+        } while (token != null)
     }
 
-    /** Ausgabe-Schnellweg: Bestand seitenweise (250 je Seite) mit Vergleichsfeldern; Inhalte bleiben im Speicher dieser Ausgabe. */
+    override fun findEventIdsByIdentity(calendarId: String, identityKey: String): List<String> = buildList {
+        require(identityKey.isManagedKey())
+        pages(calendarId, identityKey) { item, _ -> add(item.getString("id")) }
+    }
+
     override fun snapshotManagedEvents(calendarId: String): Map<String, List<ManagedEventSnapshot>> {
-        var pageToken: String? = null
-        val visited = mutableSetOf<String>()
         val result = mutableMapOf<String, MutableList<ManagedEventSnapshot>>()
-        do {
-            pageToken?.let { check(visited.add(it)) { message(66) } }
-            val path = buildString {
-                append("/calendars/${calendarId.encodePath()}/events?singleEvents=true&showDeleted=false&maxResults=250")
-                append("&fields=nextPageToken,items(id,status,summary,location,start,end,colorId,extendedProperties,reminders)")
-                pageToken?.let { append("&pageToken=${it.encodePath()}") }
-            }
-            val json = JSONObject(transport.execute(GoogleCalendarRequestStage.FIND_ALL_MANAGED_EVENTS, "GET", path, null, accessToken).requireSuccess().body)
-            json.optJSONArray("items")?.let { items ->
-                for (index in 0 until items.length()) {
-                    val item = items.getJSONObject(index)
-                    val key = item.optJSONObject("extendedProperties")?.optJSONObject("private")?.optString(GOOGLE_EVENT_IDENTITY_KEY)?.takeIf(String::isNotBlank) ?: continue
-                    if (item.optString("status") == "cancelled") continue
-                    result.getOrPut(key) { mutableListOf() } += ManagedEventSnapshot(item.getString("id"), googleEventContent(item))
-                }
-            }
-            pageToken = json.optString("nextPageToken").takeIf(String::isNotBlank)
-        } while (pageToken != null)
+        pages(calendarId, content = true) { item, key ->
+            result.getOrPut(key) { mutableListOf() } += ManagedEventSnapshot(item.getString("id"), googleEventContent(item))
+        }
         return result
     }
 
-    /** Vollständige Bereinigung liest nur Termin-IDs und unsichtbare App-Marker; Kalenderinhalt nicht in Protokoll, Datenbank oder Oberfläche. */
-    override fun findAllManagedEventIds(calendarId: String): List<String> {
-        var pageToken: String? = null
-        val ids = linkedSetOf<String>()
-        val visitedPageTokens = mutableSetOf<String>()
-        do {
-            pageToken?.let { token ->
-                check(visitedPageTokens.add(token)) { message(66) }
-            }
-            val page = transport.execute(
-                GoogleCalendarRequestStage.FIND_ALL_MANAGED_EVENTS,
-                "GET",
-                googleManagedEventsPath(calendarId, pageToken),
-                null,
-                accessToken,
-            ).requireSuccess().body.parseGoogleManagedEventPage()
-            ids += page.eventIds
-            pageToken = page.nextPageToken
-        } while (pageToken != null)
-        return ids.toList()
+    override fun findAllManagedEventIds(calendarId: String): List<String> = buildList {
+        pages(calendarId) { item, _ -> add(item.getString("id")) }
     }
 
     override fun createEvent(calendarId: String, event: DesiredCalendarEvent): String {
@@ -226,15 +235,40 @@ class GoogleCalendarRestApi(
         return JSONObject(response.body).getString("id")
     }
 
+    /** Direkt vor der Mutation exakte private Kennung, Ziel-ID und Änderungsstand prüfen. */
+    private fun currentEvent(path: String, expectedKey: String?): JSONObject {
+        val response = transport.execute(GoogleCalendarRequestStage.FIND_MANAGED_EVENTS, "GET", path, null, accessToken)
+        if (response.statusCode == 404 || response.statusCode == 410) throw ManagedEventMissingException()
+        val remote = JSONObject(response.requireSuccess().body)
+        if (remote.optString("status") == "cancelled") throw ManagedEventMissingException()
+        val key = remote.getJSONObject("extendedProperties").getJSONObject("private").getString(GOOGLE_EVENT_IDENTITY_KEY)
+        check(key.isManagedKey() && (expectedKey == null || expectedKey == key)) { message(67) }
+        check(remote.getString("etag").isNotBlank() && remote.getString("id").encodePath() == path.substringAfterLast('/'))
+        return remote
+    }
+
     override fun updateEvent(calendarId: String, eventId: String, event: DesiredCalendarEvent) {
-        val response = transport.execute(GoogleCalendarRequestStage.UPDATE_MANAGED_EVENT, "PUT", "/calendars/${calendarId.encodePath()}/events/${eventId.encodePath()}?sendUpdates=none", event.jsonBody(), accessToken)
-        if (response.statusCode == HttpURLConnection.HTTP_NOT_FOUND) throw ManagedEventMissingException()
+        val path = "/calendars/${calendarId.encodePath()}/events/${eventId.encodePath()}"
+        val current = currentEvent(path, event.identity.opaqueKey())
+        val tag = current.getString("etag")
+        val changes = JSONObject(event.jsonBody())
+        // Unverwaltete Felder aus dem geprüften Stand erhalten, einschließlich anderer privater Eigenschaften.
+        for (field in changes.keys()) if (field != "extendedProperties") current.put(field, changes.get(field))
+        if (event.reminderMinutes == NO_REMINDER) current.put("reminders", JSONObject().put("useDefault", true))
+        val response = transport.execute(GoogleCalendarRequestStage.UPDATE_MANAGED_EVENT, "PUT", "$path?sendUpdates=none", current.toString(), accessToken, tag)
+        if (response.statusCode == 404 || response.statusCode == 410) throw ManagedEventMissingException()
         response.requireSuccess()
     }
 
-    override fun deleteEvent(calendarId: String, eventId: String): ManagedEventRemovalOutcome {
-        val response = transport.execute(GoogleCalendarRequestStage.DELETE_MANAGED_EVENT, "DELETE", "/calendars/${calendarId.encodePath()}/events/${eventId.encodePath()}?sendUpdates=none", null, accessToken)
-        return response.toManagedEventRemovalOutcome()
+    override fun deleteEvent(calendarId: String, eventId: String) = deleteChecked(calendarId, eventId, null)
+
+    override fun deleteChecked(calendarId: String, eventId: String, expectedKey: String?): ManagedEventRemovalOutcome {
+        val path = "/calendars/${calendarId.encodePath()}/events/${eventId.encodePath()}"
+        val current = try { currentEvent(path, expectedKey) } catch (_: ManagedEventMissingException) {
+            return ManagedEventRemovalOutcome.ALREADY_ABSENT
+        }
+        return transport.execute(GoogleCalendarRequestStage.DELETE_MANAGED_EVENT, "DELETE", "$path?sendUpdates=none",
+            null, accessToken, current.getString("etag")).toManagedEventRemovalOutcome()
     }
 
     internal fun DesiredCalendarEvent.jsonBody(): String = JSONObject().apply {
@@ -245,7 +279,7 @@ class GoogleCalendarRestApi(
         put("colorId", attendanceState.googleColorId())
         put("start", JSONObject().put("dateTime", startsAt.toString()).put("timeZone", ZoneId.of("Europe/Berlin").id))
         put("end", JSONObject().put("dateTime", endsAt.toString()).put("timeZone", ZoneId.of("Europe/Berlin").id))
-        // Nur eine verwaltete Erinnerung > 0 wird gesetzt; sonst fehlt das Feld und PUT stellt die Kalendervorgabe wieder her.
+        // Nur eine verwaltete Erinnerung > 0 wird gesetzt; sonst legt erst die Aktualisierung die Behandlung fest.
         reminderMinutes?.takeIf { it > 0 }?.let { minutes ->
             put("reminders", JSONObject().put("useDefault", false).put("overrides", JSONArray().put(JSONObject().put("method", "popup").put("minutes", minutes))))
         }
@@ -365,11 +399,20 @@ internal fun Throwable.googleSafeSummary(prefix: String): String =
     if (this is GoogleCalendarRequestException) message(70, (prefix), (stage.label), (statusCode), (authorizationSignal.label)) else message(71, (prefix))
 
 /** Minimale HTTPS-Übertragung mit Größenlimit; keine Anfrage-, Token- oder Antwortprotokollierung. */
-class GoogleCalendarHttpTransport(private val maxResponseBytes: Int = 512 * 1024) {
-    fun execute(stage: GoogleCalendarRequestStage, method: String, path: String, body: String?, accessToken: String): GoogleHttpResponse {
+interface CalendarTransport {
+    fun execute(stage: GoogleCalendarRequestStage, method: String, path: String, body: String?, accessToken: String, ifMatch: String? = null): GoogleHttpResponse
+}
+
+class GoogleCalendarHttpTransport(
+    private val maxResponseBytes: Int = 512 * 1024,
+    private val beforeRequest: () -> Unit = {},
+) : CalendarTransport {
+    override fun execute(stage: GoogleCalendarRequestStage, method: String, path: String, body: String?, accessToken: String, ifMatch: String?): GoogleHttpResponse {
+        beforeRequest()
         require(path.startsWith('/')) { message(72) }
         val connection = (URL(GOOGLE_API_BASE + path).openConnection() as HttpsURLConnection).apply {
             requestMethod = method
+            if (ifMatch != null) setRequestProperty("If-Match", ifMatch)
             connectTimeout = 15_000
             readTimeout = 20_000
             setRequestProperty("Authorization", "Bearer $accessToken")

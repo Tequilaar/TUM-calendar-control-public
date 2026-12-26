@@ -35,7 +35,7 @@ class GoogleCalendarGatewayTest {
     @Test
     fun `无缓存目标创建专用日历 事件只写入已验证目标`() {
         val api = FakeGoogleCalendarApi(null, null)
-        val calendar = (GoogleCalendarTarget(api).ensure("", "合成日历") as CalendarTargetResolution.Success).calendar
+        val calendar = (GoogleCalendarTarget(api).ensure("", "合成日历", allowFirstCreation = true) as CalendarTargetResolution.Success).calendar
         val gateway = GoogleCalendarGateway(api)
         val event = DesiredCalendarEvent(ManagedEventIdentity("uid", "instance"), "合成", Instant.parse("2026-10-01T08:00:00Z"), Instant.parse("2026-10-01T09:00:00Z"), AttendanceState.MUST_ATTEND)
 
@@ -84,7 +84,7 @@ class GoogleCalendarGatewayTest {
         initialDescription: String?,
         private val failure: Throwable? = null,
     ) : GoogleCalendarApi {
-        private val calendars = initialId?.let { mutableMapOf(it to GoogleRemoteCalendar(it, initialDescription)) } ?: mutableMapOf()
+        private val calendars = initialId?.let { mutableMapOf(it to GoogleRemoteCalendar(it, initialDescription, false, "owner")) } ?: mutableMapOf()
         var createdCalendars = 0
         var createdEvents = 0
         override fun getCalendar(calendarId: String): GoogleRemoteCalendar? {
@@ -93,7 +93,7 @@ class GoogleCalendarGatewayTest {
         }
         override fun createCalendar(summary: String, description: String): GoogleRemoteCalendar {
             createdCalendars += 1
-            return GoogleRemoteCalendar("created", description).also { calendars[it.id] = it }
+            return GoogleRemoteCalendar("created", description, false, "owner").also { calendars[it.id] = it }
         }
         override fun findEventIdsByIdentity(calendarId: String, identityKey: String): List<String> = emptyList()
         override fun findAllManagedEventIds(calendarId: String): List<String> = emptyList()

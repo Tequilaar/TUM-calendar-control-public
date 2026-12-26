@@ -33,7 +33,7 @@ class GoogleConnectionChecker(private val api: GoogleCalendarApi) {
                 onSuccess = { calendar ->
                     when {
                         calendar == null -> GoogleConnectionCheckResult.Missing
-                        calendar.description == GOOGLE_OWNERSHIP_DESCRIPTION -> GoogleConnectionCheckResult.Available
+                        calendar.accepts(managedCalendarId) -> GoogleConnectionCheckResult.Available
                         else -> GoogleConnectionCheckResult.OwnershipUnverified
                     }
                 },

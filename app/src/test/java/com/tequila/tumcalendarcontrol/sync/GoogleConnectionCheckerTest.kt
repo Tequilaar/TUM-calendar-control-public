@@ -13,7 +13,7 @@ import org.junit.Test
 class GoogleConnectionCheckerTest {
     @Test
     fun `没有保存的目标时不调用 API`() {
-        val api = DiagnosticGoogleApi(calendar = GoogleRemoteCalendar("synthetic", GOOGLE_OWNERSHIP_DESCRIPTION))
+        val api = DiagnosticGoogleApi(calendar = GoogleRemoteCalendar("saved-target", GOOGLE_OWNERSHIP_DESCRIPTION, false, "owner"))
 
         assertEquals(GoogleConnectionCheckResult.NoManagedCalendar, GoogleConnectionChecker(api).check(""))
         assertEquals(0, api.readRequests)
@@ -22,7 +22,7 @@ class GoogleConnectionCheckerTest {
     @Test
     fun `带完整应用标记的目标可用`() {
         val result = GoogleConnectionChecker(
-            DiagnosticGoogleApi(calendar = GoogleRemoteCalendar("synthetic", GOOGLE_OWNERSHIP_DESCRIPTION)),
+            DiagnosticGoogleApi(calendar = GoogleRemoteCalendar("saved-target", GOOGLE_OWNERSHIP_DESCRIPTION, false, "owner")),
         ).check("saved-target")
 
         assertEquals(GoogleConnectionCheckResult.Available, result)
@@ -33,7 +33,7 @@ class GoogleConnectionCheckerTest {
         assertEquals(GoogleConnectionCheckResult.Missing, GoogleConnectionChecker(DiagnosticGoogleApi(calendar = null)).check("saved-target"))
         assertEquals(
             GoogleConnectionCheckResult.OwnershipUnverified,
-            GoogleConnectionChecker(DiagnosticGoogleApi(calendar = GoogleRemoteCalendar("synthetic", "other marker"))).check("saved-target"),
+            GoogleConnectionChecker(DiagnosticGoogleApi(calendar = GoogleRemoteCalendar("saved-target", "other marker", false, "owner"))).check("saved-target"),
         )
     }
 

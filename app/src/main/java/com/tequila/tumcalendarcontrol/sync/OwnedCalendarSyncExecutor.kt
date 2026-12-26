@@ -29,6 +29,9 @@ interface OwnedCalendarGateway {
     fun update(calendar: OwnedCalendarRef, eventId: String, event: DesiredCalendarEvent)
     /** Löschergebnis beschreibt nur diese Anfrage; keine Inhalte/IDs an Oberfläche oder Datenbank. */
     fun remove(calendar: OwnedCalendarRef, eventId: String): ManagedEventRemovalOutcome
+    /** Präzise Löschung mit dem unmittelbar vor dem Aufruf bestätigten privaten Marker. */
+    fun removeChecked(calendar: OwnedCalendarRef, eventId: String, expectedKey: String?): ManagedEventRemovalOutcome =
+        remove(calendar, eventId)
     /**
      * Ein Lesedurchlauf über alle App-markierten Termine des eigenen Ziels (Identitätsschlüssel -> Einträge), damit die
      * Ausgabe nicht je Termin suchen und lesen muss. null = nicht unterstützt; dann gelten die Einzelabfragen.
