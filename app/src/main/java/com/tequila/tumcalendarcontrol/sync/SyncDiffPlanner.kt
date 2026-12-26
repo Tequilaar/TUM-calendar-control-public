@@ -41,7 +41,7 @@ data class DesiredCalendarEvent(
     val reminderDelta: ReminderDelta? = null,
 )
 
-/** Verwaltet, aber ohne Erinnerung (nach dem Ausschalten: früher geschriebene Erinnerungen entfernen). */
+/** Nur nachweislich von der App verwaltete Erinnerungen entfernen. Persönliche Einträge bleiben erhalten. */
 const val NO_REMINDER = -1
 
 /**

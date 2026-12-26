@@ -1,7 +1,7 @@
 /*
  * Aufgabe: Ausgabedifferenzen je Ziel berechnen und bestätigte Aktionen/Rücknahmen nacheinander ausführen.
  * Ein-/Ausgabe: Kandidaten, aktivierte Ziele und Zuordnungen -> Vorschau und isolierte Zielergebnisse.
- * Nebenwirkungen: Nur über den bestätigten kontrollierten Gateway-Aufruf.
+ * Nebenwirkungen: Die Vorschau bleibt lokal. Die Ausführung ruft das Gateway und übergebene Prüfpunkt-Rückrufe auf.
  * Nicht zuständig: Quellenlesen, Berechtigungsanfragen, OAuth, Zielbindungserstellung, Bestandsspeicherung oder UI-Darstellung.
  */
 package com.tequila.tumcalendarcontrol.sync

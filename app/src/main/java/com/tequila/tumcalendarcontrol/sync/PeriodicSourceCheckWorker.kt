@@ -1,9 +1,8 @@
 /*
- * Aufgabe: Aktivierte periodische iCal-Quelle lesend auf Änderungen prüfen und bereinigten Status speichern.
- * Ein-/Ausgabe: Private Quelle und Prüfeinstellungen -> verschlüsselter Fenstervergleich und allgemeiner Status.
- * Nebenwirkungen: Nur aktivierte lesende Quellenprüfung, verschlüsselte Statusablage und berechtigter Hinweis mit
- *   Änderungszahlen gegenüber der letzten erfolgreichen Prüfung; aufgeklappt und nur entsperrt zusätzlich je Kurs die Arten der
- *   Änderung (Sperrbildschirm: öffentliche Fassung nur mit Zahlen); Antippen öffnet nur die Seite „Kurse lesen“.
+ * Aufgabe: Die aktivierte Quelle periodisch oder auf Anforderung auf Änderungen prüfen.
+ * Ein-/Ausgabe: Private Quelle und Prüfeinstellungen -> verschlüsselter Vergleichsstand und Ergebnis.
+ * Nebenwirkungen: Ruft die Quelle ab, speichert den Prüfstand und aktualisiert Widgets. Die öffentliche Meldung enthält
+ *   nur Zahlen, die private Langfassung ggf. Kursnamen. Die Sperrbildschirmanzeige hängt von den Systemeinstellungen ab.
  * Nicht zuständig: Speicherung des Quelleninhalts, Kurskatalogaktualisierung, OAuth-/Kalenderberechtigungen, Synchronisierung oder Rücknahme.
  */
 package com.tequila.tumcalendarcontrol.sync
@@ -73,7 +72,7 @@ class PeriodicSourceCheckWorker(appContext: Context, parameters: WorkerParameter
         val open = PendingIntent.getActivity(applicationContext, 0, AppEntryIntents.intent(applicationContext, AppEntry.SourceRange), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         fun base() = android.app.Notification.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_sync).setContentTitle(title).setContentText(short).setContentIntent(open).setAutoCancel(true)
-        // Kursnamen nur entsperrt: Sperrbildschirm zeigt die öffentliche Fassung mit reinen Zahlen.
+        // Die öffentliche Fassung enthält unabhängig von der Sperrbildschirmeinstellung keine Kursnamen.
         val digest = comparison.currentDetails(rows).courseDigest().map { localizedMessage(localized, it) }
         val notification = base()
             .setVisibility(android.app.Notification.VISIBILITY_PRIVATE)

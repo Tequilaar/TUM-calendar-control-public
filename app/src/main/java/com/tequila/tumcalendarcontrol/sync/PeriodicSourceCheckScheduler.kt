@@ -1,7 +1,7 @@
 /*
- * Aufgabe: Ausdrücklich aktivierte Quellenprüfung als eindeutigen periodischen WorkManager-Auftrag planen.
- * Ein-/Ausgabe: Expliziter Prüfschalter und Häufigkeit -> eindeutiger periodischer WorkManager-Auftrag.
- * Nebenwirkungen: Nur ausdrücklich aktivierten WorkManager-Auftrag einplanen/entfernen.
+ * Aufgabe: Aktivierte Quellenprüfung periodisch oder auf Wunsch einmalig anfordern.
+ * Ein-/Ausgabe: Aktivierung, Häufigkeit oder Sofortprüfung -> eigene eindeutige WorkManager-Aufträge.
+ * Nebenwirkungen: Plant oder entfernt Hintergrundarbeit. Der Worker prüft die Freigabe vor dem Abruf erneut.
  * Nicht zuständig: Inhaltsprüfung, Kontoautorisierung, Synchronisierung oder Anfrage der Benachrichtigungsberechtigung.
  */
 package com.tequila.tumcalendarcontrol.sync
@@ -37,7 +37,7 @@ class PeriodicSourceCheckScheduler(context: Context) {
         workManager.cancelUniqueWork(ONCE_WORK_NAME)
     }
 
-    /** Einmalige lesende Prüfung sofort (Schnelleinstellung); der Worker prüft selbst, ob die Prüfung aktiviert ist. */
+    /** Einmalige lesende Prüfung aus App oder Widget anfordern; der Worker prüft selbst, ob die Prüfung aktiviert ist. */
     fun runOnceNow() {
         val request = OneTimeWorkRequest.Builder(PeriodicSourceCheckWorker::class.java)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()

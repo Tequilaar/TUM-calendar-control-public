@@ -1,8 +1,8 @@
 /*
  * Aufgabe: Kursseiten verdrahten: Übersicht, Suche und Favoriten (über CourseBrowsePages) sowie Details und lokale Bearbeitung.
  * Ein-/Ausgabe: CalendarControlState-Projektion und Rückrufe -> scrollbare Kursseiten im neuen Erscheinungsbild.
- * Nebenwirkungen: Keine externen Aktionen; nur bestehende Zustands- und Navigationsaufrufe sowie der private
- *   Kurzname fürs Widget „Woche“ (CourseShortNames, nie Kalenderausgabe).
+ * Nebenwirkungen: Liest bestätigte Ausgabestände und speichert Kurznamen privat. Delegiert Navigation und
+ *   Änderungen an den App-Zustand und den ausdrücklich gewählten Kartenaufruf an die Raumansicht.
  * Nicht zuständig: Seitenrouting, Teilnahmeregelbearbeitung, Einstellungs-/Ausgabeseiten oder Android-Koordination.
  */
 package com.tequila.tumcalendarcontrol.ui

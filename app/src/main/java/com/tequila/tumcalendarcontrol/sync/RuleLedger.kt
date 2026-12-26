@@ -37,7 +37,9 @@ enum class ManualEventKind { NORMAL, EXAM, DEADLINE }
 
 enum class OutputTarget { LOCAL_CALENDAR, GOOGLE_CALENDAR }
 
-/** Zuordnung speichert nur eigene Zieltermine, keine Kalenderinhalte oder Kontodaten. */
+/** Private Zuordnung mit Zielkennungen und ggf. Titel, Ort, Zeit, Status und Erinnerungsnachweis.
+ * Nur für eigene Ausgaben, keine Übernahme fremder Kalender. Von der Regelsicherung ausgeschlossen.
+ */
 data class StoredEventMapping(
     val target: OutputTarget,
     val identity: ManagedEventIdentity,

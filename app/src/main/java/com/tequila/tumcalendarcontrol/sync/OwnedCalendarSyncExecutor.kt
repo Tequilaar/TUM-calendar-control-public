@@ -1,7 +1,7 @@
 /*
  * Aufgabe: Bestätigte Differenz ausschließlich in eigenen Kalendern ausführen und stabile Zuordnungen pflegen.
  * Ein-/Ausgabe: Bestätigte Differenz, eigenes Ziel und Zuordnungen -> aktualisierte Zuordnungen/Ergebnisse.
- * Nebenwirkungen: Nur bestätigte Aktionen im verifiziert eigenen Zielkalender.
+ * Nebenwirkungen: Prüft Ziel und Termine, führt freigegebene Änderungen aus und meldet sie an Journal und Prüfpunkt-Rückrufe.
  * Nicht zuständig: Private iCal-Beschaffung, OAuth, Zielkalendererstellung, Bestätigungsoberfläche oder Titelerkennung.
  */
 package com.tequila.tumcalendarcontrol.sync

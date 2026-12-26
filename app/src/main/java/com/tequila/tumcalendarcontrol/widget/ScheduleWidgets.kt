@@ -2,9 +2,9 @@
  * Aufgabe: Die Startbildschirm-Widgets (klein „Wohin jetzt“, mittel „Heute“, groß „Woche“, „Countdown“, Prüf-Widget,
  *   „Stundenplan“, „Morgen“) bereitstellen und aktualisieren: Daten laden, je Instanz nach Größe zeichnen, nächste Aktualisierung grob vormerken.
  * Ein-/Ausgabe: Systemereignisse (Aktualisierung, Größenänderung, Zeit/Zeitzone/Sprache) und App-Aufrufe -> RemoteViews.
- * Nebenwirkungen: Liest nur private Zuordnungen, eigene Termine, Widget-Einstellungen und Kurznamen; setzt einen nicht
- *   weckenden, ungenauen Alarm.
- *   Kein Netzwerk, kein Kalenderzugriff, keine Schreibvorgänge an Regeln oder Kalendern.
+ * Nebenwirkungen: Liest private Ausgabestände, Bindungen, Journal, eigene Termine und Einstellungen, aktualisiert
+ *   Widgets und plant ungenaue Wecker. Entfernt die Einstellungen gelöschter Widgets. Das Prüf-Widget kann auf
+ *   Nutzerwunsch die aktivierte Quellenprüfung einreihen. Beim Zeichnen kein Netz- oder Kalenderzugriff.
  * Nicht zuständig: Inhalt/Layout (Model, Renderer) oder Einstellungsoberfläche.
  */
 package com.tequila.tumcalendarcontrol.widget
@@ -77,7 +77,7 @@ object ScheduleWidgets {
 
     /**
      * Alle platzierten Widgets neu zeichnen (nach Ausgabe, Einstellungsänderung, App im Hintergrund, Systemereignis).
-     * Ohne platzierte Widgets passiert nichts außer dem Laden der Daten; Fehler beim Laden ergeben einen Prüfhinweis.
+     * Ohne platzierte Widgets endet der Aufruf vor dem Lesen der Termine. Unklare Ausgabestände erhalten einen Prüfhinweis.
      */
     fun refreshAll(context: Context, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()) {
         val app = context.applicationContext

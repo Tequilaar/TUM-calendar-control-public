@@ -3,8 +3,8 @@
  *   Live-Vorschau in seiner echten Größe (echte RemoteViews), Inhalt je Art, Aussehen (auch „Systemaussehen folgen“),
  *   Blockgröße innerhalb der Zellen, Kurznamen für „Woche“ und „Stundenplan“ und „Zum Startbildschirm“ (nur beim Standard).
  * Ein-/Ausgabe: WidgetPreferences je Widget-ID und geschriebene Termine -> Bedienelemente; Änderungen -> speichern und neu zeichnen.
- * Nebenwirkungen: Nur private Widget-Einstellungen und Kurznamen; Hinzufügen fragt den Startbildschirm (Systemdialog,
- *   Nutzer bestätigt).
+ * Nebenwirkungen: Liest bestätigte Ausgaben für die Vorschau, speichert Widget-Einstellungen und Kurznamen privat,
+ *   aktualisiert Widgets und fragt beim Hinzufügen den Startbildschirm nach Bestätigung.
  * Nicht zuständig: Zeichnen/Daten der Widgets (widget-Paket), Regeln, Ausgabe oder Kalender.
  */
 package com.tequila.tumcalendarcontrol.ui

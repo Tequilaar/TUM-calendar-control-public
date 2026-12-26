@@ -1,7 +1,7 @@
 /*
- * Aufgabe: Begrenzten HTTPS-Abruf und RFC-5545-Analyse zur lesenden bereinigten Vorschau kombinieren.
- * Ein-/Ausgabe: Expliziter Leseauftrag -> bereinigte Vorschau mit Kursen/Instanzen.
- * Nebenwirkungen: Angeforderter HTTPS-Abruf, keine Speicherung oder Kalenderänderung.
+ * Aufgabe: Eine freigegebene Quelle über HTTPS abrufen und innerhalb des tatsächlichen Zeitfensters auswerten.
+ * Ein-/Ausgabe: Leseauftrag oder aktivierte Quellenprüfung -> private Kurse, Termine und Lesebereich oder Fehler.
+ * Nebenwirkungen: Der Abruf nutzt die private Adresse. Nur der Aufrufer kann die Vorschau oder den Prüfstand speichern.
  * Nicht zuständig: Fixplatz-Ableitung, Quellentitel/URLs in Logs, Kalenderberechtigungen oder lokale/Google-Kalenderänderungen.
  */
 package com.tequila.tumcalendarcontrol.sync

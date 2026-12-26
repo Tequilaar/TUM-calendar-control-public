@@ -19,7 +19,7 @@ class SyncCandidateFactory(private val zoneId: ZoneId = ZoneId.of("Europe/Berlin
         rules: List<SyncRule>,
         manualEvents: List<ManualScheduleItem>,
         overrides: Map<String, com.tequila.tumcalendarcontrol.domain.CourseLocalOverride> = emptyMap(),
-        /** Erinnerungen: null = nicht verwaltet; sonst grüne Termine mit diesem Wert (N oder NO_REMINDER), übrige NO_REMINDER. */
+        /** Ohne Verwaltung keine Änderung. Vorgabe für alle Farben, positiver Vorlauf nur für Grün. */
         mustAttendReminder: Int? = null,
     ): List<DesiredCalendarEvent> {
         fun reminderFor(state: AttendanceState): Int? = mustAttendReminder?.let { if (state == AttendanceState.MUST_ATTEND || it == RESTORE_DEFAULT) it else NO_REMINDER }

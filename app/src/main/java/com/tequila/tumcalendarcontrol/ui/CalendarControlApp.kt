@@ -1,7 +1,9 @@
 /*
  * Aufgabe: Android-Abhängigkeiten und bestätigte Berechtigungs-, Datei-, Lese-, Autorisierungs- und Ausgabeabsichten koordinieren.
  * Ein-/Ausgabe: Android Context und CalendarControlState -> Oberfläche und bestätigte Koordinationsaufträge.
- * Nebenwirkungen: Private Präferenzen; Quelle, Autorisierung und Ausgabe nur nach bestätigter Absicht.
+ * Nebenwirkungen: Liest und speichert private Daten, koordiniert Berechtigungen, Dokumentauswahl und Regeldateien.
+ *   Startet angeforderte Abrufe, Autorisierung und bestätigte Kalenderaktionen, plant aktivierte Prüfungen und
+ *   stößt die Aktualisierung von Widgets und Live-Hinweisen an.
  * Nicht zuständig: Seitenlayout, Navigationsleiste, Seitenmetadaten, automatische Synchronisierung, Hauptkalender, Google-Tokenspeicherung oder Ersatz der Geräteprüfung.
  */
 package com.tequila.tumcalendarcontrol.ui
