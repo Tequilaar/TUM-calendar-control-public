@@ -29,23 +29,47 @@ object SourceCourseGroupKey {
     }
 }
 
+/** Eine widersprüchliche Historie ist keine zusätzliche Teilnahmekategorie. */
+internal data class GroupRuleProjection(
+    val rules: List<SyncRule>,
+    val conflicts: Set<SourceOccurrenceIdentity> = emptySet(),
+)
+
 object GroupAttendanceRuleResolver {
     /** Vorhandene UID-Regeln haben Vorrang; Gruppenregeln initialisieren nur neue UIDs ohne eigene Regel. */
     fun materialize(
         ledger: RuleLedger,
         occurrences: List<SourceCalendarOccurrence>,
         capturedAt: Instant = Instant.now(),
-    ): List<SyncRule> {
+    ): List<SyncRule> = project(ledger, occurrences, capturedAt).rules
+
+    /** Für alte Gruppentermine nur übereinstimmende Belege übernehmen, unabhängig von der Zielreihenfolge. */
+    internal fun project(
+        ledger: RuleLedger,
+        occurrences: List<SourceCalendarOccurrence>,
+        capturedAt: Instant,
+    ): GroupRuleProjection {
         val existing = ledger.rules.associateBy(SyncRule::sourceUid)
         val groups = ledger.groupRules.associateBy(GroupAttendanceRule::groupKey)
-        if (groups.isEmpty()) return ledger.rules
-        val written = ledger.mappings.mapNotNull { it.writtenEvent }.associateBy { it.identity }
+        if (groups.isEmpty()) return GroupRuleProjection(ledger.rules)
+        val written = ledger.mappings.groupBy { it.identity }
+        val conflicts = mutableSetOf<SourceOccurrenceIdentity>()
         val generated = occurrences.filter(SourceCalendarOccurrence::isEligible).groupBy(SourceCalendarOccurrence::sourceUid).mapNotNull { (uid, items) ->
-            if (uid in existing) return@mapNotNull null
             // Bei mehrdeutigen oder leeren Gruppentiteln keine UID-weite Regel ableiten.
             val key = items.map { SourceCourseGroupKey.fromTitle(it.title) }.distinct().singleOrNull()
                 ?.takeIf { items.first().title.isNotBlank() } ?: return@mapNotNull null
             val group = groups[key] ?: return@mapNotNull null
+            val historical = items.filter { it.startsAt <= capturedAt }
+            val evidence = historical.associate { item ->
+                val states = written[ManagedEventIdentity(uid, item.instanceKey)].orEmpty()
+                    .map { it.writtenEvent?.attendanceState }.distinct()
+                // Das Bearbeiten eines anderen Termins derselben UID klärt diesen Widerspruch nicht.
+                if (states.size > 1 && item.instanceKey !in existing[uid]?.instanceOverrides.orEmpty()) {
+                    conflicts += item.identity
+                }
+                item.instanceKey to states.singleOrNull()
+            }
+            if (uid in existing) return@mapNotNull null
             val inherited = SyncRule(
                 sourceUid = uid,
                 defaultState = group.defaultState?.takeUnless { it == AttendanceState.STOP_ATTENDING }
@@ -53,25 +77,35 @@ object GroupAttendanceRuleResolver {
                 futureStateOverrides = group.futureStateOverrides,
                 futureInstantOverrides = group.futureInstantOverrides,
             )
-            // Die gespeicherte Lesung ist die Grenze für neue UIDs, nicht eine mitwandernde Wanduhr.
-            // Bereits ausgegebene Zustände und explizite UID-Regeln bleiben erhalten.
-            val withoutGray = inherited.copy(
-                futureStateOverrides = inherited.futureStateOverrides.filterValues { it != AttendanceState.STOP_ATTENDING },
-                futureInstantOverrides = inherited.futureInstantOverrides.filterValues { it != AttendanceState.STOP_ATTENDING },
-            )
-            val keep = items.filter { it.startsAt <= capturedAt }.mapNotNull { item ->
-                val previous = written[ManagedEventIdentity(uid, item.instanceKey)]?.attendanceState
+            // Neue UIDs erben Grau frühestens nach der gespeicherten Lesung. Keine künstliche
+            // Einzelausnahme erzeugen, die später wie eine Bestätigung eines Konflikts aussähe.
+            val safe = inherited.fromSnapshot(capturedAt)
+            val keep = historical.mapNotNull retained@ { item ->
+                val previous = evidence[item.instanceKey] ?: return@retained null
                 val value = SyncRuleResolver.resolve(inherited, item, AttendanceHistory.zone)
-                when {
-                    previous == AttendanceState.STOP_ATTENDING -> item.instanceKey to previous
-                    value == AttendanceState.STOP_ATTENDING -> item.instanceKey to
-                        (previous ?: requireNotNull(SyncRuleResolver.resolve(withoutGray, item, AttendanceHistory.zone)))
-                    else -> null
-                }
+                if (previous == AttendanceState.STOP_ATTENDING || value == AttendanceState.STOP_ATTENDING) {
+                    item.instanceKey to previous
+                } else null
             }.toMap()
-            inherited.copy(instanceOverrides = keep)
+            safe.copy(instanceOverrides = keep)
         }
-        return ledger.rules + generated
+        return GroupRuleProjection(ledger.rules + generated, conflicts)
+    }
+
+    /** Nur die abgeleitete Regel begrenzen. Bestehende Zeitlinien bleiben unverändert in der Ablage. */
+    private fun SyncRule.fromSnapshot(at: Instant): SyncRule {
+        val zone = AttendanceHistory.zone
+        val dates = futureStateOverrides.filterNot { (date, value) ->
+            value == AttendanceState.STOP_ATTENDING && date.atStartOfDay(zone).toInstant() <= at
+        }
+        val instants = futureInstantOverrides.filterNot { (time, value) ->
+            value == AttendanceState.STOP_ATTENDING && time <= at
+        }
+        if (dates.size == futureStateOverrides.size && instants.size == futureInstantOverrides.size) return this
+        val start = at.plusNanos(1)
+        val active = SyncRuleResolver.timelineAt(this, start, zone)
+        val future = if (active == AttendanceState.STOP_ATTENDING) instants + (start to active) else instants
+        return copy(futureStateOverrides = dates, futureInstantOverrides = future)
     }
 }
 

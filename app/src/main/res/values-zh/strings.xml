@@ -1006,4 +1006,7 @@
     <string name="msg_1004" formatted="false">"按目标日历合计 {0} 条记录，预计新增或更新 {1} 条。"</string>
     <string name="msg_1005" formatted="false">"存在日历冲突，目标记录总数待核对。"</string>
     <string name="msg_1006" formatted="false">"当前勾选写入 {0} 个课次。保存规则不会改变勾选范围。"</string>
+    <string name="msg_1007" formatted="false">"请核对历史课次的出席状态"</string>
+    <string name="msg_1008" formatted="false">"各目标日历的已保存记录不一致。请先取消勾选这些课次，或逐次核对并单独设置出席状态，再重新预览。"</string>
+    <string name="msg_1009" formatted="false">"{0} · 柏林时间 {1}"</string>
 </resources>

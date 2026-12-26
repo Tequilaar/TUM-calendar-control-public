@@ -20,7 +20,13 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.tequila.tumcalendarcontrol.domain.AttendanceState
 import com.tequila.tumcalendarcontrol.i18n.AppLanguage
+import com.tequila.tumcalendarcontrol.sync.DesiredCalendarEvent
+import com.tequila.tumcalendarcontrol.sync.GroupAttendanceRule
+import com.tequila.tumcalendarcontrol.sync.ManagedEventIdentity
+import com.tequila.tumcalendarcontrol.sync.SourceCourseGroupKey
+import com.tequila.tumcalendarcontrol.sync.StoredEventMapping
 import com.tequila.tumcalendarcontrol.sync.AppOwnedCalendarContract
 import com.tequila.tumcalendarcontrol.sync.CleanupInventory
 import com.tequila.tumcalendarcontrol.sync.OutputTarget
@@ -115,6 +121,29 @@ class OutputPagesTest {
         render(state)
         composeRule.onNodeWithTag("write-last-result").assertIsDisplayed()
         capture("write_empty_412x892")
+    }
+
+    @Test fun conflictingGroupHistoryShowsAffectedTimeWithoutWriteButton() {
+        val item = items.first()
+        val key = ManagedEventIdentity(item.sourceUid, item.instanceKey)
+        val event = DesiredCalendarEvent(key, item.title, item.startsAt, item.endsAt, AttendanceState.STOP_ATTENDING)
+        val records = listOf(
+            StoredEventMapping(OutputTarget.LOCAL_CALENDAR, key, "local", "l", "owned-a", event),
+            StoredEventMapping(OutputTarget.GOOGLE_CALENDAR, key, "google", "g", "owned-b",
+                event.copy(attendanceState = AttendanceState.MUST_ATTEND)),
+        )
+        val state = CalendarControlState(
+            initialSourceSnapshots = SavedSourceSnapshots(SavedSourceSnapshot(start, 1, emptyMap(), listOf(item))),
+            initialRuleLedger = RuleLedger(mappings = records,
+                groupRules = listOf(GroupAttendanceRule(SourceCourseGroupKey.fromTitle(item.title)))),
+        )
+        state.selectAllSourceOccurrences()
+        state.prepareCalendarWrite()
+        render(state)
+        composeRule.onNodeWithTag("write-history-conflict").assertIsDisplayed()
+            .assertTextContains("2026-10-05 10:00 +02:00", substring = true)
+        composeRule.onNodeWithTag("write-confirm").assertDoesNotExist()
+        assertFalse(state.managedSyncRequested)
     }
 
     @Test fun noSelectionDisablesNormalAndReadyOnlyActions() {

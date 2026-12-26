@@ -1006,4 +1006,7 @@
     <string name="msg_1004" formatted="false">"Insgesamt {0} Einträge in den Zielkalendern, davon {1} zum Anlegen oder Ändern."</string>
     <string name="msg_1005" formatted="false">"Bei Kalenderkonflikten ist die Gesamtzahl noch offen."</string>
     <string name="msg_1006" formatted="false">"{0} Termine für die Ausgabe ausgewählt. Speichern ändert diese Auswahl nicht."</string>
+    <string name="msg_1007" formatted="false">"Frühere Teilnahme prüfen"</string>
+    <string name="msg_1008" formatted="false">"Gespeicherte Kalendereinträge widersprechen sich. Diese Termine abwählen oder einzeln festlegen und die Vorschau erneut öffnen."</string>
+    <string name="msg_1009" formatted="false">"{0} · {1} (Berliner Zeit)"</string>
 </resources>

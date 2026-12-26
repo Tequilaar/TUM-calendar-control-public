@@ -481,11 +481,18 @@ class CalendarControlState(
             feedback = message(298)
             return
         }
+        val projection = sourceWorkflow.ruleProjection(ruleLedger)
+        if (projection.conflicts.any { it in selectedSourceOccurrences }) {
+            invalidateWritePreview()
+            feedback = null
+            navigation.openManagedSyncPreview()
+            return
+        }
         val targets = enabledOutputTargets()
         managedDesiredEvents = SyncCandidateFactory().build(
             occurrences = currentSourceOccurrences,
             selectedSourceOccurrences = selectedSourceOccurrences,
-            rules = sourceWorkflow.materializedRules(ruleLedger),
+            rules = projection.rules,
             manualEvents = ruleLedger.manualEvents,
             overrides = courses.associate { it.id to it.localOverride },
             mustAttendReminder = calendarReminderMinutes,

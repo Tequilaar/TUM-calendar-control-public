@@ -1006,4 +1006,7 @@
     <string name="msg_1004" formatted="false">"Across calendars, {0} records in this preview include {1} to create or update."</string>
     <string name="msg_1005" formatted="false">"Target totals are unavailable until the calendar conflict is resolved."</string>
     <string name="msg_1006" formatted="false">"{0} occurrences remain selected for calendar output. Saving rules keeps this selection."</string>
+    <string name="msg_1007" formatted="false">"Review past attendance"</string>
+    <string name="msg_1008" formatted="false">"Saved calendar records disagree. Deselect these occurrences or set each one individually before previewing again."</string>
+    <string name="msg_1009" formatted="false">"{0} · {1} (Berlin time)"</string>
 </resources>

@@ -145,6 +145,48 @@ class AttendanceHistoryTest {
         assertNull(state.historyConfirmation)
     }
 
+    @Test fun conflictingTargetHistoryNeverUsesMappingOrderAndBlocksOnlyAffectedSelection() {
+        val key = ManagedEventIdentity(past.sourceUid, past.instanceKey)
+        val event = DesiredCalendarEvent(key, past.title, past.startsAt, past.endsAt, gray)
+        val local = StoredEventMapping(OutputTarget.LOCAL_CALENDAR, key, "local", "l", "cal-l", event)
+        val remote = StoredEventMapping(OutputTarget.GOOGLE_CALENDAR, key, "other", "g", "cal-g",
+            event.copy(attendanceState = green))
+        val group = GroupAttendanceRule(SourceCourseGroupKey.fromTitle(past.title),
+            futureInstantOverrides = mapOf(past.startsAt to gray))
+        for (pair in listOf(listOf(local, remote), listOf(remote, local))) {
+            val state = state(ledger = RuleLedger(mappings = pair, groupRules = listOf(group)))
+            assertEquals(blue, state.courses.first().attendance)
+            state.includeSourceOccurrences(setOf(next.identity))
+            state.prepareCalendarWrite()
+            assertNotNull(state.managedSyncPreview)
+            state.includeSourceOccurrences(setOf(past.identity))
+            state.prepareCalendarWrite()
+            assertEquals(listOf(past), state.sourceWorkflow.selectedConflicts(state.ruleLedger))
+            assertNull(state.managedSyncPreview)
+            assertTrue(state.currentDesiredEvents().isEmpty())
+            state.requestManagedSyncExecution()
+            assertFalse(state.managedSyncRequested)
+            state.openSourceAttendanceEditor(setOf(next.identity))
+            state.pendingSourceAttendanceScope = AttendanceEditScope.ONLY_THIS_OCCURRENCE
+            state.pendingSourceAttendance = green
+            state.confirmSourceAttendance()
+            state.prepareCalendarWrite()
+            assertNull(state.managedSyncPreview)
+            assertEquals(blue, state.courses.first().attendance)
+            state.openSourceAttendanceEditor(setOf(past.identity))
+            state.pendingSourceAttendanceScope = AttendanceEditScope.ONLY_THIS_OCCURRENCE
+            state.pendingSourceAttendance = green
+            state.confirmSourceAttendance()
+            state.prepareCalendarWrite()
+            assertNotNull(state.managedSyncPreview)
+            assertEquals(green, state.currentDesiredEvents().single { it.identity == key }.attendanceState)
+            assertEquals(pair, state.ruleLedger.mappings)
+        }
+        val both = listOf(local, remote.copy(writtenEvent = event))
+        val same = state(ledger = RuleLedger(mappings = both, groupRules = listOf(group)))
+        assertEquals(gray, same.courses.first().attendance)
+    }
+
     @Test fun importRetainsExistingHistoricalGrayAndRejectsRetrospectiveRules() {
         val old = RuleLedger(rules = listOf(SyncRule("a", instanceOverrides = mapOf("summer" to gray))))
         val state = state(ledger = old)

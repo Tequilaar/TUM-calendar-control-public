@@ -41,7 +41,18 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
     val preview = state.managedSyncPreview
     if (preview == null) {
         DesignPage(contentTag = "write-content") {
-            DesignNote(tr(message(411)), tr(message(412)))
+            val conflicts = state.sourceWorkflow.selectedConflicts(state.ruleLedger)
+            if (conflicts.isEmpty()) {
+                DesignNote(tr(message(411)), tr(message(412)))
+            } else {
+                DesignNote(tr(message(1007)), tr(message(1008)), error = true)
+                val format = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm XXX")
+                    .withZone(com.tequila.tumcalendarcontrol.sync.AttendanceHistory.zone)
+                conflicts.forEach { item ->
+                    DesignText(tr(message(1009, item.title, format.format(item.startsAt))), 14,
+                        TextInset.testTag("write-history-conflict"))
+                }
+            }
             LastResultCard(state)
             state.feedback?.let { DesignText(tr(it), 12, TextInset, muted = true) }
         }

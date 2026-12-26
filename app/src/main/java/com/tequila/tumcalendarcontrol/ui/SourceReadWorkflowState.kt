@@ -230,8 +230,16 @@ internal class SourceReadWorkflowState(
     fun excludeFromSelection(identities: Set<SourceOccurrenceIdentity>) = choose(selectedOccurrences - identities)
 
     /** Gleiche zeitliche Grundlage für Anzeige, Bearbeitung und spätere Vorschau. */
-    fun materializedRules(ledger: RuleLedger): List<SyncRule> =
-        GroupAttendanceRuleResolver.materialize(ledger, occurrences, snapshots.active?.capturedAt ?: clock.instant())
+    fun ruleProjection(ledger: RuleLedger) =
+        GroupAttendanceRuleResolver.project(ledger, occurrences, snapshots.active?.capturedAt ?: clock.instant())
+
+    fun materializedRules(ledger: RuleLedger): List<SyncRule> = ruleProjection(ledger).rules
+
+    /** Nur ausgewählte, ungeklärte historische Instanzen sperren die neue Vorschau. */
+    fun selectedConflicts(ledger: RuleLedger): List<SourceCalendarOccurrence> {
+        val conflicts = ruleProjection(ledger).conflicts.intersect(selectedOccurrences)
+        return occurrences.filter { it.identity in conflicts }
+    }
 
     /** Sammelformular vor Öffnen zurücksetzen; vorheriger Bereich/Favoritenaktion nicht auf neue Auswahl übertragen. */
     fun prepareAttendanceEditor(selection: Set<SourceOccurrenceIdentity>, firstState: AttendanceState): Boolean {

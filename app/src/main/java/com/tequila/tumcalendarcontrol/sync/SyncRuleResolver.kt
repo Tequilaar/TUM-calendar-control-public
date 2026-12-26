@@ -31,9 +31,14 @@ object SyncRuleResolver {
         if (rule == null) return AttendanceState.CHOOSE_TO_ATTEND
         require(rule.sourceUid == occurrence.sourceUid) { message(134) }
         rule.instanceOverrides[occurrence.instanceKey]?.let { return it }
-        val date = occurrence.startsAt.atZone(zoneId).toLocalDate()
+        return timelineAt(rule, occurrence.startsAt, zoneId)
+    }
+
+    /** Gruppenvererbung prüft denselben zeitlichen Status ohne fiktive Instanz oder Einzelausnahme. */
+    internal fun timelineAt(rule: SyncRule, at: java.time.Instant, zoneId: ZoneId): AttendanceState {
+        val date = at.atZone(zoneId).toLocalDate()
         (rule.futureStateOverrides.mapKeys { it.key.atStartOfDay(zoneId).toInstant() } + rule.futureInstantOverrides)
-            .filterKeys { !it.isAfter(occurrence.startsAt) }
+            .filterKeys { !it.isAfter(at) }
             .maxByOrNull { it.key }
             ?.value
             ?.let { return it }
