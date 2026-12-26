@@ -242,7 +242,7 @@ class CalendarControlState(
     /** Bereinigungsbereich nur kurz vor/nach Bestätigung im Speicher; niemals im Regelbestand speichern. */
     internal var managedRollbackScope by mutableStateOf<ManagedEventCleanupScope>(ManagedEventCleanupScope.AllManagedEvents)
     internal var managedRollbackTargets by mutableStateOf<Set<OutputTarget>>(emptySet())
-    private var confirmedWriteTargets: Set<OutputTarget> = emptySet()
+    internal var confirmedCleanup: CleanupRequest? = null
     private var previewChangedDuringWrite = false
     var cleanupCatalogReadTargets by mutableStateOf<Set<OutputTarget>>(emptySet())
         internal set
@@ -468,6 +468,7 @@ class CalendarControlState(
     fun requestManagedSyncPreview() {
         if (managedSyncInProgress) { feedback = message(297); return }
         if (currentSourceOccurrences.isEmpty() && ruleLedger.manualEvents.isEmpty()) {
+            invalidateWritePreview()
             feedback = message(298)
             return
         }
@@ -481,41 +482,45 @@ class CalendarControlState(
             mustAttendReminder = calendarReminderMinutes,
         )
         managedSyncPreview = ManagedSyncEngine().preview(managedDesiredEvents, ruleLedger.mappings, targets, privateSyncConfiguration)
+        outputWorkflow.inputs = writeInputs()
         navigation.openManagedSyncPreview()
     }
 
-    /** Ausführung nur nach Nutzerbestätigung; Oberfläche erzeugt eigenes Ziel im Hintergrund und ruft Gateway auf. */
-    fun requestManagedSyncExecution() {
-        if (managedSyncInProgress) return
-        if (cleanupCatalogReadTargets.isNotEmpty()) { feedback = message(299); return }
-        if (managedSyncPreview == null) { feedback = message(300); return }
-        if (currentWriteTargets.isEmpty()) { feedback = message(301); return }
-        if (OutputTarget.LOCAL_CALENDAR in currentWriteTargets && !localCalendarPermissionGranted) { feedback = message(302); return }
-        if (OutputTarget.GOOGLE_CALENDAR in currentWriteTargets && !hasGoogleAuthorization) { feedback = message(303); return }
-        confirmedWriteTargets = managedSyncPreview!!.targetChanges.keys
-        if (outputWorkflow.beginSync() != null) feedback = message(304)
-    }
+    /** Auch Schnelleinstiege und Teilziele benötigen genau dieselbe aktuelle Bestätigung. */
+    fun requestManagedSyncExecution() = confirmWrite(readyOnly = false)
+    fun requestReadyManagedSyncExecution() = confirmWrite(readyOnly = true)
 
-    val readyWriteTargets: Set<OutputTarget> get() = managedSyncPreview?.targetChanges?.keys.orEmpty().filterTo(mutableSetOf()) {
-        if (it == OutputTarget.LOCAL_CALENDAR) localCalendarPermissionGranted else hasGoogleAuthorization
-    }
-
+    internal val freshPreview: Boolean get() = managedSyncPreview != null && outputWorkflow.inputs == writeInputs()
+    internal val actionablePreview: Boolean get() = freshPreview && managedDesiredEvents.isNotEmpty() &&
+        cleanupCatalogReadTargets.isEmpty() && outputWorkflow.cleanupRequest == null && !managedSyncInProgress
     val currentWriteTargets: Set<OutputTarget> get() = managedSyncPreview?.targetChanges?.keys.orEmpty()
+    val readyWriteTargets: Set<OutputTarget> get() = currentWriteTargets.filterTo(mutableSetOf()) {
+        it !in managedSyncPreview?.recoveryTargets.orEmpty() &&
+            (if (it == OutputTarget.LOCAL_CALENDAR) localCalendarPermissionGranted else hasGoogleAuthorization)
+    }
 
-    /** Auswahl berechnet nur Bestätigung neu; keine Standardänderung oder Netzwerkanfrage. */
+    private fun confirmWrite(readyOnly: Boolean) {
+        if (managedSyncInProgress) return
+        val preview = managedSyncPreview ?: run { feedback = message(300); return }
+        if (!freshPreview) { invalidateWritePreview(); feedback = message(978); return }
+        if (cleanupCatalogReadTargets.isNotEmpty() || outputWorkflow.cleanupRequest != null) { feedback = message(299); return }
+        val targets = if (readyOnly) readyWriteTargets else currentWriteTargets
+        if (targets.isEmpty()) { feedback = if (readyOnly) message(305) else message(301); return }
+        if (!canResume(targets)) { feedback = message(991); return }
+        if (targets.any { it in preview.recoveryTargets }) { feedback = message(974); return }
+        if (OutputTarget.LOCAL_CALENDAR in targets && !localCalendarPermissionGranted) { feedback = message(302); return }
+        if (OutputTarget.GOOGLE_CALENDAR in targets && !hasGoogleAuthorization) { feedback = message(303); return }
+        if (managedDesiredEvents.isEmpty() || preview.candidates != managedDesiredEvents) { feedback = message(969); return }
+        outputWorkflow.confirmed = ManagedWritePlan(checkNotNull(outputWorkflow.inputs), preview, targets.toSet())
+        if (outputWorkflow.beginSync() != null) feedback = if (readyOnly) message(306) else message(304)
+    }
+
+    /** Zielwahl ändert nur die aktuelle Ausgabe. Veraltete Eingaben nie durch Umschalten neu freigeben. */
     fun toggleCurrentWriteTarget(target: OutputTarget) {
         if (managedSyncInProgress || managedSyncPreview == null) return
+        if (!freshPreview) { invalidateWritePreview(); feedback = message(978); return }
         val targets = if (target in currentWriteTargets) currentWriteTargets - target else currentWriteTargets + target
         managedSyncPreview = ManagedSyncEngine().preview(managedDesiredEvents, ruleLedger.mappings, targets, privateSyncConfiguration)
-    }
-
-    /** „Nur bereite Kalender“ ausdrücklich wählen; normale Bestätigung niemals still auf weniger Ziele reduzieren. */
-    fun requestReadyManagedSyncExecution() {
-        if (managedSyncInProgress) return
-        if (cleanupCatalogReadTargets.isNotEmpty()) return
-        if (managedSyncPreview == null || readyWriteTargets.isEmpty()) { feedback = message(305); return }
-        confirmedWriteTargets = readyWriteTargets
-        if (outputWorkflow.beginSync() != null) feedback = message(306)
     }
 
     /** Quelle und Schreibprotokoll vereinigen; auch abgesagte/entfallene geschriebene Termine bleiben bereinigbar. */
@@ -529,13 +534,22 @@ class CalendarControlState(
     fun currentManagedTargets(): Set<OutputTarget> = if (managedRollbackRequested) {
         managedRollbackTargets
     } else {
-        confirmedWriteTargets
+        outputWorkflow.confirmed?.targets.orEmpty()
     }
     fun currentManagedCleanupScope(): ManagedEventCleanupScope = managedRollbackScope
 
     /** Nur zurückgegebene Zuordnungen und bereinigte Zahlen übernehmen; keine Token/Quellinhalte im Bestand. */
     fun resolveManagedOperation(token: Long, result: ManagedSyncResult, configuration: PrivateSyncConfiguration) {
         if (!outputWorkflow.finishOperation(token)) return
+        val confirmed = outputWorkflow.confirmed
+        // Eine erst für den nächsten Lesevorgang bearbeitete Zeitspanne ändert den aktiven Quellstand nicht.
+        val before = confirmed?.inputs
+        val wasCurrent = before != null && before.copy(configuration = before.configuration.copy(
+            sourceRangeStartDate = privateSyncConfiguration.sourceRangeStartDate,
+            sourceRangeEndDate = privateSyncConfiguration.sourceRangeEndDate,
+        )) == writeInputs()
+        outputWorkflow.confirmed = null
+        confirmedCleanup = null
         writeProgress.finish()
         ruleLedger = ruleLedger.copy(
             mappings = result.mappings,
@@ -550,8 +564,13 @@ class CalendarControlState(
             ),
         )
         privateSyncConfiguration = privateSyncConfiguration.copy(localCalendarId = configuration.localCalendarId, googleCalendarId = configuration.googleCalendarId)
-        if (previewChangedDuringWrite) invalidateWritePreview()
-        feedback = listOfNotNull(result.cleanupDetailSummary ?: result.writeDetailSummary, result.failureSummary)
+        if (previewChangedDuringWrite || !wasCurrent) invalidateWritePreview()
+        else refreshAfterOutput(result)
+        val pending = result.targetResults.sumOf { it.unverifiedCount }
+        val totals = if (confirmed == null || result.targetResults.isEmpty()) null else
+            message(990, result.targetResults.sumOf { it.changes.size }, result.targetResults.sumOf { it.skippedCount }, pending)
+        feedback = listOfNotNull(totals, result.cleanupDetailSummary ?: result.writeDetailSummary, result.failureSummary,
+            if (confirmed != null && pending > 0) message(991) else null)
             .takeIf(List<String>::isNotEmpty)
             ?.let { joinMessages(it) }
             ?: message(314, (result.createdCount), (result.updatedCount), (result.removedCount))
@@ -560,7 +579,9 @@ class CalendarControlState(
     fun failManagedOperation(token: Long, summary: String) {
         if (outputWorkflow.finishOperation(token)) {
             writeProgress.finish()
-            if (previewChangedDuringWrite) invalidateWritePreview()
+            outputWorkflow.confirmed = null
+            confirmedCleanup = null
+            invalidateWritePreview()
             feedback = summary
         }
     }
@@ -614,6 +635,7 @@ class CalendarControlState(
         if (managedSyncInProgress) { previewChangedDuringWrite = true; return }
         previewChangedDuringWrite = false
         managedSyncPreview = null
+        outputWorkflow.inputs = null
         managedDesiredEvents = emptyList()
     }
 

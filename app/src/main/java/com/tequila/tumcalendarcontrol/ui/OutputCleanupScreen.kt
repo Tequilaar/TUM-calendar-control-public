@@ -12,6 +12,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,12 +65,21 @@ internal fun OutputCleanupScreen(state: CalendarControlState) {
     var selectedSourceUids by remember { mutableStateOf(state.pageMemory.cleanupCourses) }
     var startDate by remember { mutableStateOf(runCatching { LocalDate.parse(state.pageMemory.cleanupStart) }.getOrNull()) }
     var endDate by remember { mutableStateOf(runCatching { LocalDate.parse(state.pageMemory.cleanupEnd) }.getOrNull()) }
-    var pendingScope by remember { mutableStateOf<ManagedEventCleanupScope?>(null) }
+    val request = state.outputWorkflow.cleanupRequest
     var localMessage by remember { mutableStateOf<String?>(null) }
     val context = localizedContext()
     val darkTheme = state.themeMode.usesDarkTheme(isSystemInDarkTheme())
     val targets = state.managedOutputTargetsForCleanup
     var selectedTargets by remember(targets) { mutableStateOf(targets.filter { it.name in state.pageMemory.cleanupTargets }.toSet()) }
+    // Wechsel von Seite, Filter oder Ziel entwertet auch einen noch ausstehenden Leseaufruf.
+    DisposableEffect(mode, selectedSourceUids, startDate, endDate, selectedTargets) {
+        onDispose {
+            if (state.outputWorkflow.cleanupRequest != null) {
+                state.outputWorkflow.cleanupRequest = null
+                state.feedback = null
+            }
+        }
+    }
     LaunchedEffect(mode, selectedSourceUids, startDate, endDate, selectedTargets) {
         state.pageMemory = state.pageMemory.copy(cleanupMode = mode.name, cleanupCourses = selectedSourceUids,
             cleanupStart = startDate?.toString().orEmpty(), cleanupEnd = endDate?.toString().orEmpty(), cleanupTargets = selectedTargets.map { it.name }.toSet())
@@ -81,18 +91,18 @@ internal fun OutputCleanupScreen(state: CalendarControlState) {
         OutputCleanupMode.COURSES -> state.cleanupIdentities(selectedSourceUids, null, null, selectedTargets).size
         OutputCleanupMode.DATES -> state.cleanupIdentities(null, startDate, endDate, selectedTargets).size
     }
-    val canContinue = !state.managedSyncInProgress && state.cleanupCatalogReadTargets.isEmpty() && selectedTargets.isNotEmpty() &&
+    val canContinue = request == null && !state.managedSyncInProgress && state.cleanupCatalogReadTargets.isEmpty() && selectedTargets.isNotEmpty() &&
         (selectedCount == null || selectedCount > 0) && (startDate == null || endDate == null || startDate!! <= endDate!!)
 
     DesignActionPage(
-        tr(message(471)),
+        tr(if (request != null && request.inventory == null) message(981) else message(982)),
         onAction = {
             val scope = when (mode) {
                 OutputCleanupMode.ALL -> ManagedEventCleanupScope.AllManagedEvents
                 OutputCleanupMode.COURSES -> state.selectedCleanupScope(selectedSourceUids, null, null, selectedTargets)
                 OutputCleanupMode.DATES -> state.selectedCleanupScope(null, startDate, endDate, selectedTargets)
             }
-            if (scope is ManagedEventCleanupScope.SelectedIdentities && scope.identities.isEmpty()) localMessage = message(470) else pendingScope = scope
+            if (scope is ManagedEventCleanupScope.SelectedIdentities && scope.identities.isEmpty()) localMessage = message(470) else state.requestCleanupInspection(scope, selectedTargets)
         },
         actionEnabled = canContinue, actionTag = "cleanup-continue", contentTag = "cleanup-content",
     ) {
@@ -110,7 +120,7 @@ internal fun OutputCleanupScreen(state: CalendarControlState) {
         DesignText(tr(message(448)), 12, TextInset, muted = true)
         DesignPillButton(
             tr(if (state.cleanupCatalogReadTargets.isEmpty()) message(450) else message(451)), Modifier.testTag("cleanup-read-catalog"), primary = false,
-            enabled = !state.managedSyncInProgress && state.cleanupCatalogReadTargets.isEmpty(),
+            enabled = request == null && !state.managedSyncInProgress && state.cleanupCatalogReadTargets.isEmpty(),
         ) { state.requestCleanupCatalogRead(selectedTargets) }
         DesignText(tr(message(453)), 12, TextInset, muted = true)
         DesignLine()
@@ -129,20 +139,27 @@ internal fun OutputCleanupScreen(state: CalendarControlState) {
         localMessage?.let { DesignText(tr(it), 12, TextInset, muted = true) }
         state.feedback?.let { DesignText(tr(it), 12, TextInset.testTag("cleanup-feedback"), muted = true) }
     }
-    // Zweite Bestätigung als Glasdialog über der ganzen Seite; erst „Bereinigen bestätigen“ löst das Löschen aus.
-    DesignConfirmDialog(pendingScope?.let { scope ->
-        DesignConfirmRequest(
-            kicker = tr(message(719)), title = tr(message(476)),
-            body = tr(when (scope) {
+    // Tatsächliche Treffer pro Kalender, einschließlich wiedergefundener Markierungen ohne lokale Zuordnung.
+    DesignConfirmDialog(request?.inventory?.let { inventory ->
+        val scope = request.scope
+        val details = buildList {
+            add(tr(when (scope) {
                 ManagedEventCleanupScope.AllManagedEvents -> message(472)
                 is ManagedEventCleanupScope.SelectedIdentities -> message(473, scope.identities.size)
-            }) + "\n" + tr(message(477, selectedTargets.cleanupTargetLabel())),
+            }))
+            if (mode == OutputCleanupMode.DATES) {
+                add(tr(message(986, startDate?.toString() ?: message(474), endDate?.toString() ?: message(474))))
+            }
+            inventory.forEach { (target, proof) ->
+                add(tr(message(985, target.outputLabel(), proof.byKey.size,
+                    (proof.byKey.keys - proof.tracked.keys).size, (proof.tracked.keys - proof.byKey.keys).size)))
+            }
+        }
+        DesignConfirmRequest(
+            kicker = tr(message(719)), title = tr(message(476)), body = details.joinToString("\n"),
             note = tr(message(478)), cancelLabel = tr(message(197)), confirmLabel = tr(message(479)), danger = true,
-            onCancel = { pendingScope = null },
-            onConfirm = {
-                pendingScope = null
-                state.requestManagedRollback(scope, selectedTargets)
-            },
+            onCancel = { state.outputWorkflow.cleanupRequest = null },
+            onConfirm = { state.requestManagedRollback(request) },
         )
     })
 }

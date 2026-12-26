@@ -968,4 +968,27 @@
     <string name="msg_0966" formatted="false">" · 失败 {0} · 待核实 {1}"</string>
     <string name="msg_0967" formatted="false">"写入已暂停，请先核对最后一次操作和保存结果。"</string>
     <string name="msg_0968" formatted="false">" · 待核实 {0}"</string>
+    <string name="msg_0969" formatted="false">"没有可写入的日程。请先选择有效课次或添加校园事项。"</string>
+    <string name="msg_0970" formatted="false">"更新"</string>
+    <string name="msg_0971" formatted="false">"保留"</string>
+    <string name="msg_0972" formatted="false">"本机估算 · 目标尚未核实"</string>
+    <string name="msg_0973" formatted="false">"目标已回读 · 请重新确认差异"</string>
+    <string name="msg_0974" formatted="false">"日历绑定存在冲突，请先核对原日历和历史映射。"</string>
+    <string name="msg_0975" formatted="false">"{0} · 首次写入将新建专用日历"</string>
+    <string name="msg_0976" formatted="false">"确认建历并写入"</string>
+    <string name="msg_0977" formatted="false">"仅为{0}建历并写入"</string>
+    <string name="msg_0978" formatted="false">"设置或日程已变化，请重新预览。"</string>
+    <string name="msg_0979" formatted="false">"写入前会核对目标。差异有变时，需要再次确认。"</string>
+    <string name="msg_0980" formatted="false">" · 未处理 {0}"</string>
+    <string name="msg_0981" formatted="false">"正在核对目标日历…"</string>
+    <string name="msg_0982" formatted="false">"核对清理数量"</string>
+    <string name="msg_0983" formatted="false">"未执行清理。请核对权限、日历绑定和待核实的写入，然后重试。"</string>
+    <string name="msg_0984" formatted="false">"所选日历中没有匹配项。"</string>
+    <string name="msg_0985" formatted="false">"{0} · 删除 {1} 条（未映射 {2}） · 已缺失 {3} 条"</string>
+    <string name="msg_0986" formatted="false">"{0} 至 {1} · 柏林时间"</string>
+    <string name="msg_0987" formatted="false">"当前日历已完成 {0} 条 · 未处理 {1} 条"</string>
+    <string name="msg_0988" formatted="false">"课程 {0} 条 · 校园事项 {1} 条"</string>
+    <string name="msg_0989" formatted="false">"目标核验失败，请检查重复标记或访问权限后重新预览。"</string>
+    <string name="msg_0990" formatted="false">"已完成 {0} 条 · 未处理 {1} 条 · 待核实 {2} 条"</string>
+    <string name="msg_0991" formatted="false">"请重新预览以核对中断的写入。若首次建历结果不明，请先检查原日历。"</string>
 </resources>

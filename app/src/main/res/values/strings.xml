@@ -968,4 +968,27 @@
     <string name="msg_0966" formatted="false">" · Failed {0} · To verify {1}"</string>
     <string name="msg_0967" formatted="false">"Writing paused. Verify the last result before continuing."</string>
     <string name="msg_0968" formatted="false">" · To verify {0}"</string>
+    <string name="msg_0969" formatted="false">"No eligible events. Select classes or add an item first."</string>
+    <string name="msg_0970" formatted="false">"Update"</string>
+    <string name="msg_0971" formatted="false">"Keep"</string>
+    <string name="msg_0972" formatted="false">"Local estimate · Target unchecked"</string>
+    <string name="msg_0973" formatted="false">"Read from target · Review changes"</string>
+    <string name="msg_0974" formatted="false">"Calendar binding unclear. Check the original calendar and saved records before writing."</string>
+    <string name="msg_0975" formatted="false">"{0} · First write creates a dedicated calendar."</string>
+    <string name="msg_0976" formatted="false">"Confirm creation and write"</string>
+    <string name="msg_0977" formatted="false">"Create and write only to {0}"</string>
+    <string name="msg_0978" formatted="false">"Changed settings or events require a new preview."</string>
+    <string name="msg_0979" formatted="false">"Changes are checked before writing. A different result requires confirmation again."</string>
+    <string name="msg_0980" formatted="false">" · Pending {0}"</string>
+    <string name="msg_0981" formatted="false">"Checking calendars…"</string>
+    <string name="msg_0982" formatted="false">"Read counts before cleanup"</string>
+    <string name="msg_0983" formatted="false">"No changes. Check calendar access, bindings and pending writes, then retry."</string>
+    <string name="msg_0984" formatted="false">"No matches in the selected calendars."</string>
+    <string name="msg_0985" formatted="false">"{0} · {1} to delete, including {2} without a mapping · {3} already absent"</string>
+    <string name="msg_0986" formatted="false">"{0} – {1} · Berlin time"</string>
+    <string name="msg_0987" formatted="false">"{0} done · {1} pending on this calendar"</string>
+    <string name="msg_0988" formatted="false">"{0} classes · {1} manual items"</string>
+    <string name="msg_0989" formatted="false">"Target check failed. Resolve conflicting entries or restore access and preview again."</string>
+    <string name="msg_0990" formatted="false">"Completed {0} · Unprocessed {1} · Awaiting verification {2}"</string>
+    <string name="msg_0991" formatted="false">"Open the preview again to recheck interrupted writes. If a calendar creation is uncertain, check the original calendar first."</string>
 </resources>

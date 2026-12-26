@@ -7,6 +7,8 @@
  */
 package com.tequila.tumcalendarcontrol.ui
 
+import com.tequila.tumcalendarcontrol.sync.CleanupInventory
+import com.tequila.tumcalendarcontrol.sync.calendarIdFor
 import com.tequila.tumcalendarcontrol.sync.boundTo
 import com.tequila.tumcalendarcontrol.i18n.message
 import com.tequila.tumcalendarcontrol.sync.ManagedEventCleanupScope
@@ -17,7 +19,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 fun CalendarControlState.requestCleanupCatalogRead(targets: Set<OutputTarget>) {
-    if (managedSyncInProgress || cleanupCatalogReadTargets.isNotEmpty()) return
+    if (managedSyncInProgress || cleanupCatalogReadTargets.isNotEmpty() || outputWorkflow.cleanupRequest != null) return
     val requested = targets.intersect(availableManagedOutputTargets())
     if (requested.isEmpty()) { feedback = message(249); return }
     if (OutputTarget.GOOGLE_CALENDAR in requested && !hasGoogleAuthorization) { feedback = message(250); return }
@@ -41,24 +43,55 @@ fun CalendarControlState.openOutputCleanup() {
         feedback = message(296)
         return
     }
-    managedSyncPreview = null
+    invalidateWritePreview()
     navigation.openOutputCleanup()
 }
 
-/** Erst nach zweiter Bestätigung; Löschobjekte über UID/Originalinstanz, niemals Anzeigetitel bestimmen. */
-fun CalendarControlState.requestManagedRollback(scope: ManagedEventCleanupScope = ManagedEventCleanupScope.AllManagedEvents, selectedTargets: Set<OutputTarget> = availableManagedOutputTargets()) {
-    if (managedSyncInProgress) return
+/** Nur flüchtige Nachweise. Eine veränderte Auswahl oder Bindung entwertet das Inventar. */
+internal data class CleanupRequest(
+    val token: Long, val inputs: WriteInputs, val scope: ManagedEventCleanupScope, val targets: Set<OutputTarget>,
+    val inventory: Map<OutputTarget, CleanupInventory>? = null,
+) {
+    fun matches(state: CalendarControlState): Boolean = inputs == state.writeInputs() &&
+        targets.all { if (it == OutputTarget.LOCAL_CALENDAR) state.localCalendarPermissionGranted else state.hasGoogleAuthorization }
+}
+
+/** Vor jeder Löschfreigabe die tatsächlich betroffenen Ziele nur lesend prüfen. */
+internal fun CalendarControlState.requestCleanupInspection(scope: ManagedEventCleanupScope, targets: Set<OutputTarget>) {
+    if (managedSyncInProgress || outputWorkflow.cleanupRequest != null) return
     if (cleanupCatalogReadTargets.isNotEmpty()) { feedback = message(307); return }
-    if (scope is ManagedEventCleanupScope.SelectedIdentities && scope.identities.isEmpty()) {
-        feedback = message(308)
-        return
-    }
-    val targets = selectedTargets.intersect(availableManagedOutputTargets())
-    if (targets.isEmpty()) { feedback = message(309); return }
+    if (scope is ManagedEventCleanupScope.SelectedIdentities && scope.identities.isEmpty()) { feedback = message(308); return }
+    if (targets.isEmpty() || !availableManagedOutputTargets().containsAll(targets)) { feedback = message(309); return }
     if (OutputTarget.LOCAL_CALENDAR in targets && !localCalendarPermissionGranted) { feedback = message(310); return }
     if (OutputTarget.GOOGLE_CALENDAR in targets && !hasGoogleAuthorization) { feedback = message(311); return }
-    managedRollbackScope = scope
-    managedRollbackTargets = targets
+    outputWorkflow.cleanupToken++
+    outputWorkflow.cleanupRequest = CleanupRequest(outputWorkflow.cleanupToken, writeInputs(), scope, targets.toSet())
+    feedback = message(981)
+}
+
+internal fun CalendarControlState.finishCleanupInspection(token: Long, result: Map<OutputTarget, CleanupInventory>?) {
+    val request = outputWorkflow.cleanupRequest ?: return
+    if (request.token != token || request.inventory != null) return
+    outputWorkflow.cleanupRequest = null
+    if (result == null || !request.matches(this) || result.keys != request.targets ||
+        result.any { (target, proof) -> proof.calendar.target != target ||
+            proof.calendar.calendarId.isBlank() || proof.calendar.calendarId != privateSyncConfiguration.calendarIdFor(target) }) {
+        feedback = message(983)
+        return
+    }
+    if (result.values.none { it.count > 0 }) { feedback = message(984); return }
+    outputWorkflow.cleanupRequest = request.copy(inventory = result.toMap())
+    feedback = null
+}
+
+/** Nur die gerade angezeigte zweite Bestätigung kann den Löschvorgang starten. */
+internal fun CalendarControlState.requestManagedRollback(request: CleanupRequest) {
+    if (managedSyncInProgress || request !== outputWorkflow.cleanupRequest || request.inventory == null) return
+    outputWorkflow.cleanupRequest = null
+    if (!request.matches(this) || cleanupCatalogReadTargets.isNotEmpty()) { feedback = message(965); return }
+    managedRollbackScope = request.scope
+    managedRollbackTargets = request.targets
+    confirmedCleanup = request
     if (outputWorkflow.beginRollback() != null) feedback = message(312)
 }
 

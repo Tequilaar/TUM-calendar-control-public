@@ -97,7 +97,13 @@ class PreinstallBoundaryRegressionTest {
     @Test fun cleanupCanExplicitlySelectLocalWithoutGooglePermission() {
         val state = CalendarControlState(initialPrivateSyncConfiguration = PrivateSyncConfiguration(localCalendarId = "local", googleCalendarId = "google"))
         state.refreshLocalCalendarPermission(true)
-        state.requestManagedRollback(selectedTargets = setOf(OutputTarget.LOCAL_CALENDAR))
+        val local = OutputTarget.LOCAL_CALENDAR
+        val ref = OwnedCalendarRef(local, "local", AppOwnedCalendarContract.OWNERSHIP_MARKER)
+        state.requestCleanupInspection(ManagedEventCleanupScope.AllManagedEvents, setOf(local))
+        assertFalse(state.managedRollbackRequested)
+        val inventory = CleanupInventory(ref, mapOf("a".repeat(64) to "event"), emptyMap())
+        state.finishCleanupInspection(state.outputWorkflow.cleanupToken, mapOf(local to inventory))
+        state.requestManagedRollback(checkNotNull(state.outputWorkflow.cleanupRequest))
         assertTrue(state.managedRollbackRequested)
         assertEquals(setOf(OutputTarget.LOCAL_CALENDAR), state.currentManagedTargets())
     }

@@ -37,7 +37,11 @@ data class ManagedSyncResult(
         val label = if (result.target == OutputTarget.LOCAL_CALENDAR) message(89) else message(90)
         concatenateMessages(message(91, (label), (result.changes.count { it.type == SyncChangeType.CREATE }), (result.changes.count { it.type == SyncChangeType.UPDATE }), (result.changes.count { it.type == SyncChangeType.KEEP }), (result.failedCount)),
             if (result.restoredMissingCount > 0) message(92, (result.restoredMissingCount)) else "",
-            if (result.skippedCount > 0) message(780, result.skippedCount) else "",
+            when {
+                result.skippedCount == 0 -> ""
+                failureSummary == null -> message(780, result.skippedCount)
+                else -> message(980, result.skippedCount)
+            },
             if (result.unverifiedCount > 0) message(968, result.unverifiedCount) else "")
     })
     /** Ausgabe wurde angehalten (mindestens ein Termin nicht bearbeitet). */
@@ -69,12 +73,12 @@ class ManagedSyncEngine(
             desiredEventCount = desired.size,
             candidates = desired.toList(),
             calendarIds = targets.associateWith(configuration::calendarIdFor),
-            recoveryTargets = targets.filterTo(mutableSetOf()) { mappings.needsRecovery(it, configuration.calendarIdFor(it)) },
+            recoveryTargets = targets.filterTo(mutableSetOf()) { mappings.hasConflict(it, configuration) },
             createTargets = targets.filterTo(mutableSetOf()) { target ->
-                configuration.calendarIdFor(target).isEmpty() && mappings.none { it.target == target }
+                desired.isNotEmpty() && configuration.calendarIdFor(target).isEmpty() && mappings.none { it.target == target }
             },
             targetChanges = targets.associateWith { target ->
-                if (mappings.needsRecovery(target, configuration.calendarIdFor(target))) return@associateWith emptyList()
+                if (mappings.hasConflict(target, configuration)) return@associateWith emptyList()
                 planner.plan(desired, mappings.boundTo(configuration).filter { it.target == target }.map { ManagedEventMapping(it.identity, it.targetEventId, it.fingerprint) })
             },
         )

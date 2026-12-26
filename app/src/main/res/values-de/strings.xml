@@ -968,4 +968,27 @@
     <string name="msg_0966" formatted="false">" · Fehlgeschlagen {0} · Zu prüfen {1}"</string>
     <string name="msg_0967" formatted="false">"Ausgabe angehalten. Vor dem Fortsetzen das letzte Ergebnis prüfen."</string>
     <string name="msg_0968" formatted="false">" · Zu prüfen {0}"</string>
+    <string name="msg_0969" formatted="false">"Keine passenden Termine. Wähle Veranstaltungen aus oder füge einen Termin hinzu."</string>
+    <string name="msg_0970" formatted="false">"Aktualisieren"</string>
+    <string name="msg_0971" formatted="false">"Beibehalten"</string>
+    <string name="msg_0972" formatted="false">"Lokale Schätzung · Ziel ungeprüft"</string>
+    <string name="msg_0973" formatted="false">"Ziel geprüft · Änderungen prüfen"</string>
+    <string name="msg_0974" formatted="false">"Zuordnung unklar. Prüfe vor der Ausgabe den ursprünglichen Kalender und die gespeicherten Zuordnungen."</string>
+    <string name="msg_0975" formatted="false">"{0} · Bei der ersten Ausgabe wird ein eigener Kalender angelegt."</string>
+    <string name="msg_0976" formatted="false">"Anlegen und schreiben"</string>
+    <string name="msg_0977" formatted="false">"{0} · Anlegen und schreiben"</string>
+    <string name="msg_0978" formatted="false">"Einstellungen oder Termine geändert. Vorschau erneut öffnen."</string>
+    <string name="msg_0979" formatted="false">"Vor der Ausgabe wird das Ziel geprüft. Abweichungen erfordern eine neue Bestätigung."</string>
+    <string name="msg_0980" formatted="false">" · Offen {0}"</string>
+    <string name="msg_0981" formatted="false">"Kalender werden geprüft…"</string>
+    <string name="msg_0982" formatted="false">"Umfang prüfen"</string>
+    <string name="msg_0983" formatted="false">"Keine Änderung. Zugriff, Zuordnungen und offene Schreibvorgänge prüfen und erneut versuchen."</string>
+    <string name="msg_0984" formatted="false">"Keine Treffer in den gewählten Kalendern."</string>
+    <string name="msg_0985" formatted="false">"{0} · {1} löschen, davon {2} ohne Zuordnung · {3} bereits abwesend"</string>
+    <string name="msg_0986" formatted="false">"{0} – {1} · Berliner Zeit"</string>
+    <string name="msg_0987" formatted="false">"{0} erledigt · {1} offen in diesem Kalender"</string>
+    <string name="msg_0988" formatted="false">"{0} Veranstaltungen · {1} eigene Termine"</string>
+    <string name="msg_0989" formatted="false">"Zielprüfung fehlgeschlagen. Konflikte oder Zugriff klären und erneut prüfen."</string>
+    <string name="msg_0990" formatted="false">"Erledigt {0} · Offen {1} · Zu prüfen {2}"</string>
+    <string name="msg_0991" formatted="false">"Für unterbrochene Ausgaben die Vorschau erneut öffnen. Bei unklarer Anlage zunächst den ursprünglichen Kalender prüfen."</string>
 </resources>

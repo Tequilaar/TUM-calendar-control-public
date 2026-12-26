@@ -29,7 +29,12 @@ internal fun WriteTargetSelector(state: CalendarControlState) {
             val checked = target in state.currentWriteTargets
             DesignCheck(
                 tr(target.outputLabel()), checked, Modifier.padding(start = 4.dp).testTag("write-target-${target.name}"),
-                detail = if (checked) tr(if (target in state.readyWriteTargets) message(421) else message(422)) else "",
+                detail = when {
+                    !checked -> ""
+                    target in state.managedSyncPreview?.recoveryTargets.orEmpty() -> tr(message(974))
+                    target in state.readyWriteTargets -> tr(message(421))
+                    else -> tr(message(422))
+                },
             ) { if (!state.managedSyncInProgress) state.toggleCurrentWriteTarget(target) }
         }
         DesignText(tr(message(676)), 12, Modifier.padding(horizontal = 4.dp), muted = true)

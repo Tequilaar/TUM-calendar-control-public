@@ -35,7 +35,7 @@ internal class WriteProgressState {
         lateinit var created: WriteControl
         created = WriteControl { reported ->
             val now = System.nanoTime()
-            if (reported.done == reported.total || now - last >= 100_000_000L) {
+            if (reported.done == 0 || reported.done == reported.total || now - last >= 100_000_000L) {
                 last = now
                 post { if (control === created) progress = reported }
             }

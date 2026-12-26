@@ -21,6 +21,12 @@ enum class GoogleConnectionVerification {
 
 /** Aufrufer prüft Voraussetzungen; Zustandsmaschine verwaltet nur laufende Anfrage und Token. */
 internal class ManagedOutputWorkflowState {
+    var pending by mutableStateOf<com.tequila.tumcalendarcontrol.sync.PendingWrite?>(null)
+    var journalUnavailable by mutableStateOf(false)
+    var inputs by mutableStateOf<WriteInputs?>(null)
+    var confirmed: ManagedWritePlan? = null
+    var cleanupRequest by mutableStateOf<CleanupRequest?>(null)
+    var cleanupToken by mutableStateOf(0L)
     var preview by mutableStateOf<ManagedSyncPreview?>(null)
     var desiredEvents by mutableStateOf<List<DesiredCalendarEvent>>(emptyList())
     var syncRequested by mutableStateOf(false)

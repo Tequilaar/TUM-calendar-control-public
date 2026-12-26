@@ -50,7 +50,7 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
     val running = state.managedSyncInProgress && writing.active
     val reported = writing.progress
     val label = when {
-        !state.managedSyncInProgress -> message(426)
+        !state.managedSyncInProgress -> if (preview.createTargets.isEmpty() || !state.canResume(state.currentWriteTargets)) message(426) else message(976)
         writing.stopping -> message(783)
         reported != null -> message(781, reported.done, reported.total, reported.target.outputLabel())
         else -> message(304)
@@ -58,16 +58,35 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
     // Während des Schreibens: Pille füllt sich je Ziel, links „Anhalten“ (wirkt zwischen zwei Terminen).
     DesignActionPage(
         tr(label), onAction = state::requestManagedSyncExecution,
-        actionEnabled = !state.managedSyncInProgress, actionTag = "write-confirm", contentTag = "write-content",
+        actionEnabled = state.actionablePreview && state.canResume(state.currentWriteTargets) && preview.recoveryTargets.isEmpty() && state.currentWriteTargets.isNotEmpty(),
+        actionTag = "write-confirm", contentTag = "write-content",
         actionProgress = if (running) writing.fraction ?: 0f else null,
         secondaryLabel = if (running) tr(message(782)) else null, onSecondary = writing::requestStop, secondaryTag = "write-stop",
     ) {
         if (running) DesignText(tr(message(784)), 12, TextInset.testTag("write-progress-note"), color = LocalDesignColors.current.accent)
+        if (running && reported != null) {
+            DesignText(tr(message(987, reported.done, reported.total - reported.done)), 12, TextInset)
+        }
         // Umfang: große Zahl, darunter Aufteilung nach Kursen und Campus-Terminen.
         DesignSection(tr(message(413)), TextInset)
         DesignText(preview.desiredEventCount.toString(), 56, TextInset.testTag("write-count"), weight = FontWeight.Light)
         DesignText(tr(message(414, preview.desiredEventCount, state.managedSourceCandidateCount, state.managedManualCandidateCount)), 14, TextInset)
-        DesignText(tr(message(410)), 12, TextInset, muted = true)
+        val hint = when {
+            state.outputWorkflow.journalUnavailable -> message(989)
+            state.outputWorkflow.pending != null -> message(991)
+            !state.freshPreview -> message(978)
+            preview.desiredEventCount == 0 -> message(969)
+            state.currentWriteTargets.isEmpty() -> message(301)
+            else -> message(979)
+        }
+        if (!running) {
+            DesignText(tr(hint), 12, TextInset.testTag("write-scope-note"), muted = true)
+            if (state.canResume(state.currentWriteTargets)) {
+                preview.createTargets.forEach { target ->
+                    DesignText(tr(message(975, target.outputLabel())), 13, TextInset, color = LocalDesignColors.current.accent)
+                }
+            }
+        }
         DesignLine()
         WriteTargetSelector(state)
         if (state.sourceCatalogLoaded) {
@@ -79,12 +98,17 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
         preview.targetChanges.toSortedMap(compareBy(OutputTarget::name)).forEach { (target, changes) ->
             DesignFrostCard(Modifier.testTag("write-target-card-${target.name}")) {
                 DesignText(tr(target.outputLabel()), 17, serif = true)
-                DesignMetrics(
-                    tr(message(721)) to changes.count { it.type == SyncChangeType.CREATE }.toString(),
-                    tr(message(722)) to changes.count { it.type != SyncChangeType.CREATE }.toString(),
-                )
-                DesignText(tr(message(420, changes.count { it.type == SyncChangeType.CREATE }, changes.count { it.type != SyncChangeType.CREATE },
-                    if (target in state.readyWriteTargets) message(421) else message(422))), 12, muted = true)
+                if (target in preview.recoveryTargets) {
+                    DesignText(tr(message(974)), 13, color = LocalDesignColors.current.danger)
+                } else {
+                    if (!running) DesignText(tr(if (target in preview.observedTargets) message(973) else message(972)), 12, muted = true)
+                    DesignMetrics(
+                        tr(message(721)) to changes.count { it.type == SyncChangeType.CREATE }.toString(),
+                        tr(message(970)) to changes.count { it.type == SyncChangeType.UPDATE }.toString(),
+                        tr(message(971)) to changes.count { it.type == SyncChangeType.KEEP }.toString(),
+                    )
+                    DesignText(tr(message(988, state.managedSourceCandidateCount, state.managedManualCandidateCount)), 12, muted = true)
+                }
             }
         }
         // Verbindungen nachholen; „nur bereite Kalender“ schreibt die übrigen später.
@@ -95,9 +119,10 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
             DesignPillButton(tr(message(424)), Modifier.testTag("write-allow-local"), primary = false, onClick = state::requestCurrentWriteLocalPermission)
         }
         if (state.readyWriteTargets.isNotEmpty() && state.readyWriteTargets != preview.targetChanges.keys) {
+            val targets = com.tequila.tumcalendarcontrol.i18n.joinMessages(state.readyWriteTargets.map { it.outputLabel() }, "、")
             DesignPillButton(
-                tr(message(425, com.tequila.tumcalendarcontrol.i18n.joinMessages(state.readyWriteTargets.map { it.outputLabel() }, "、"))),
-                Modifier.testTag("write-ready-only"), primary = false, enabled = !state.managedSyncInProgress, onClick = state::requestReadyManagedSyncExecution,
+                tr(if (state.readyWriteTargets.any { it in preview.createTargets }) message(977, targets) else message(425, targets)),
+                Modifier.testTag("write-ready-only"), primary = false, enabled = state.actionablePreview && state.canResume(state.readyWriteTargets), onClick = state::requestReadyManagedSyncExecution,
             )
         }
         // Vom Schreiben unabhängig: abgesagte Quelltermine werden nie automatisch gelöscht.

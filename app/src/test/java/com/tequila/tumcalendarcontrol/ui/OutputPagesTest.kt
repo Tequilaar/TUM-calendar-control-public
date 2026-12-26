@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -19,6 +21,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.tequila.tumcalendarcontrol.i18n.AppLanguage
+import com.tequila.tumcalendarcontrol.sync.AppOwnedCalendarContract
+import com.tequila.tumcalendarcontrol.sync.CleanupInventory
+import com.tequila.tumcalendarcontrol.sync.OutputTarget
+import com.tequila.tumcalendarcontrol.sync.OwnedCalendarRef
 import com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration
 import com.tequila.tumcalendarcontrol.sync.RuleLedger
 import com.tequila.tumcalendarcontrol.sync.SourceCalendarOccurrence
@@ -85,6 +91,7 @@ class OutputPagesTest {
         render(state)
         assertEquals(AppScreen.MANAGED_SYNC_PREVIEW, state.screen)
         composeRule.onNodeWithTag("write-count").assertIsDisplayed()
+        composeRule.onNodeWithTag("write-confirm").assertTextContains("确认建历并写入", substring = true)
         capture("write_redesign_412x892")
         scrollToEnd("write-content")
         composeRule.onNodeWithTag("write-connect-google").assertIsDisplayed()
@@ -108,16 +115,41 @@ class OutputPagesTest {
         capture("write_empty_412x892")
     }
 
+    @Test fun noSelectionDisablesNormalAndReadyOnlyActions() {
+        val state = writeState()
+        state.clearSourceCourseSelection()
+        state.refreshLocalCalendarPermission(true)
+        state.prepareCalendarWrite()
+        render(state)
+        composeRule.onNodeWithTag("write-confirm").assertIsNotEnabled()
+        composeRule.onNodeWithTag("write-ready-only").assertIsNotEnabled()
+        composeRule.onNodeWithTag("write-scope-note").assertTextContains("没有可写入", substring = true)
+        assertFalse(state.managedSyncRequested)
+    }
+
+    private fun finishInventory(state: CalendarControlState) {
+        val target = OutputTarget.LOCAL_CALENDAR
+        val ref = OwnedCalendarRef(target, "synthetic-local", AppOwnedCalendarContract.OWNERSHIP_MARKER)
+        composeRule.runOnIdle {
+            assertFalse(state.managedRollbackRequested)
+            val proof = CleanupInventory(ref, mapOf("a".repeat(64) to "one", "b".repeat(64) to "two"), emptyMap())
+            state.finishCleanupInspection(state.outputWorkflow.cleanupToken, mapOf(target to proof))
+        }
+        composeRule.waitForIdle()
+    }
+
     /** Zweite Bestätigung als Glasdialog; Abbrechen löscht nichts und schließt den Dialog. */
     @Test fun `清理 需二次确认且取消不执行`() {
         val state = state()
         state.updatePrivateSyncConfiguration(PrivateSyncConfiguration(localCalendarId = "synthetic-local"))
+        state.refreshLocalCalendarPermission(true)
         state.openOutputCleanup()
         render(state)
         composeRule.onNodeWithTag("cleanup-target-LOCAL_CALENDAR").performClick()
         composeRule.onNodeWithTag("cleanup-mode-ALL").performClick()
         capture("cleanup_redesign_412x892")
         composeRule.onNodeWithTag("cleanup-continue").assertIsEnabled().performClick()
+        finishInventory(state)
         composeRule.onNodeWithTag("confirm-title").assertIsDisplayed()
         capture("cleanup_confirm_412x892")
         composeRule.onNodeWithTag("confirm-cancel").performClick()
@@ -129,11 +161,13 @@ class OutputPagesTest {
     @Test fun `清理确认框 深色`() {
         val state = state(dark = true)
         state.updatePrivateSyncConfiguration(PrivateSyncConfiguration(localCalendarId = "synthetic-local"))
+        state.refreshLocalCalendarPermission(true)
         state.openOutputCleanup()
         render(state)
         composeRule.onNodeWithTag("cleanup-target-LOCAL_CALENDAR").performClick()
         composeRule.onNodeWithTag("cleanup-mode-ALL").performClick()
         composeRule.onNodeWithTag("cleanup-continue").performClick()
+        finishInventory(state)
         composeRule.onNodeWithTag("confirm-title").assertIsDisplayed()
         capture("cleanup_confirm_dark_412x892")
     }

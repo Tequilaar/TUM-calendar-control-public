@@ -29,3 +29,6 @@ internal fun List<StoredEventMapping>.ambiguousFor(calendar: OwnedCalendarRef): 
     return needsRecovery(calendar.target, calendar.calendarId) ||
         bound.distinctBy { it.identity }.size != bound.size || bound.distinctBy { it.targetEventId }.size != bound.size
 }
+
+internal fun List<StoredEventMapping>.hasConflict(target: OutputTarget, config: PrivateSyncConfiguration) =
+    ambiguousFor(OwnedCalendarRef(target, config.calendarIdFor(target), AppOwnedCalendarContract.OWNERSHIP_MARKER))

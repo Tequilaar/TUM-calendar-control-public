@@ -72,7 +72,7 @@ class WriteProgressPagesTest {
         composeRule.waitForIdle()
         assertFalse(state.writeProgress.active)
         assertEquals(0, composeRule.onAllNodes(hasTestTag("write-progress-note")).fetchSemanticsNodes().size)
-        composeRule.onNodeWithTag("write-confirm").assertTextContains("确认并写入日历", substring = true)
+        composeRule.onNodeWithTag("write-confirm").assertTextContains("确认建历并写入", substring = true)
     }
 
     private fun capture(name: String) = composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png")

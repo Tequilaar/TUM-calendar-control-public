@@ -108,6 +108,7 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
     val initialSourceSnapshots = snapshotRead.required()
     val readOnlyIcalImportService = remember { ReadOnlyIcalImportService() }
     val googleAuthorizationCoordinator = remember(context) { GoogleAuthorizationCoordinator(context) }
+    val recoveryJournal = remember(context) { com.tequila.tumcalendarcontrol.sync.WriteRecoveryJournal(context) }
     val platformManagedSyncRunner = remember(context) { PlatformManagedSyncRunner(context.applicationContext) }
     val state = remember {
         session.state ?: CalendarControlState(
@@ -126,6 +127,7 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             it.courseTypeNames = courseTypeNamesPreferences.load()
             it.calendarReminderMinutes = calendarReminderPreferences.load()
             it.restorePageMemory(pageMemoryPreferences.load())
+            it.readPendingWrite(recoveryJournal)
             session.state = it
         }
     }
@@ -279,11 +281,17 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
         val token = state.currentManagedOperationToken()
         if (!session.claim("write", token)) return@LaunchedEffect
         val rollback = state.managedRollbackRequested
-        val configuration = state.privateSyncConfiguration
+        val write = state.outputWorkflow.confirmed
+        val cleanup = state.confirmedCleanup
+        val inputs = if (rollback) cleanup?.takeIf { it.matches(state) }?.inputs else write?.takeIf { it.matches(state) }?.inputs
+        if (inputs == null) {
+            state.failManagedOperation(token, message(978))
+            return@LaunchedEffect
+        }
+        val configuration = inputs.configuration
         val targets = state.currentManagedTargets()
-        val desired = state.currentDesiredEvents()
-        val expectedLedger = state.ruleLedger
-        val expectedSnapshots = state.savedSourceSnapshots
+        val expectedLedger = inputs.ledger
+        val expectedSnapshots = inputs.snapshots
         val mappings = expectedLedger.mappings
         val googleToken = state.currentGoogleAccessToken()
         // Nur Schreiben meldet Fortschritt und lässt sich anhalten; Rückmeldungen gedrosselt in den UI-Faden.
@@ -295,14 +303,22 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
                 // Keine Ausgabe aus einem nicht gespeicherten oder fremden Stand.
                 sourceSnapshotPreferences.requireUnchanged(expectedSnapshots)
                 ruleLedgerPreferences.requireUnchanged(expectedLedger)
-                courseOverridePreferences.read().required()
-                if (rollback) platformManagedSyncRunner.rollback(mappings, targets, configuration, googleToken, state.currentManagedCleanupScope())
-                else platformManagedSyncRunner.execute(desired, mappings, targets, configuration, googleToken, control!!)
+                val savedDisplay = courseOverridePreferences.read().required()
+                if (rollback) {
+                    checkNotNull(cleanup)
+                    platformManagedSyncRunner.rollback(mappings, targets, configuration, googleToken, cleanup.scope, checkNotNull(cleanup.inventory))
+                } else {
+                    val preview = checkNotNull(write).preview
+                    check(inputs.overrides.all { (key, value) -> (savedDisplay[key] ?: CoursePresentation()).localOverride == value })
+                    check(calendarReminderPreferences.load() == inputs.reminder && syncDestinationPreferences.load() == inputs.destinations)
+                    platformManagedSyncRunner.execute(preview.candidates, mappings, targets, configuration, googleToken, checkNotNull(control), preview)
+                }
             }
             // Nur Dauer und Zähler (keine Inhalte), um die Schreibgeschwindigkeit auf dem Gerät zu messen.
             outcome.onSuccess { Log.i(WriteTimingLog.TAG, WriteTimingLog.line(it.result, SystemClock.elapsedRealtime() - startedAt, rollback)) }
             Handler(Looper.getMainLooper()).post {
                 if (session.state !== state || !state.managedSyncInProgress || token != state.currentManagedOperationToken()) return@post
+                state.readPendingWrite(recoveryJournal)
                 outcome.onSuccess {
                     lastConfiguration = it.configuration
                     state.resolveManagedOperation(token, it.result, it.configuration)
@@ -322,6 +338,23 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
                     }
                 }
                     .onFailure { state.failManagedOperation(token, message(220)) }
+            }
+        }.start()
+    }
+    // Der Dialog erscheint erst nach vollständiger Inventur. Ein alter Rückruf darf ihn nicht erneut öffnen.
+    LaunchedEffect(state.outputWorkflow.cleanupRequest?.token) {
+        val request = state.outputWorkflow.cleanupRequest ?: return@LaunchedEffect
+        if (request.inventory != null || !session.claim("cleanup-inventory", request.token)) return@LaunchedEffect
+        val googleToken = state.currentGoogleAccessToken()
+        Thread {
+            val result = runCatching {
+                val inputs = request.inputs
+                ruleLedgerPreferences.requireUnchanged(inputs.ledger)
+                sourceSnapshotPreferences.requireUnchanged(inputs.snapshots)
+                platformManagedSyncRunner.inspectCleanup(inputs.ledger.mappings, request.targets, inputs.configuration, googleToken, request.scope)
+            }.getOrNull()
+            Handler(Looper.getMainLooper()).post {
+                if (session.state === state) state.finishCleanupInspection(request.token, result)
             }
         }.start()
     }
