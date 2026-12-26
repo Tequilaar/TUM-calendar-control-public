@@ -32,6 +32,22 @@ class RuleLedgerPreferences(context: Context) {
 
     fun save(ledger: RuleLedger): Boolean = synchronized(LOCK) { saveUnlocked(ledger) }
 
+    /** Nur ein ausdrücklich bestätigter Import darf beschädigten Text ablösen. Keine Ersetzung neuerer Formate. */
+    internal fun damagedOriginal(): String? = synchronized(LOCK) {
+        if (read().status != StorageStatus.DAMAGED || preferences.contains(PENDING) || preferences.contains(TICKET)) null
+        else runCatching { preferences.getString(KEY_DATA, null) }.getOrNull()
+    }
+
+    internal fun restoreDamaged(original: String, backup: RuleLedgerBackup): Boolean = synchronized(LOCK) {
+        runCatching {
+            if (damagedOriginal() != original) return false
+            val replacement = RuleLedger(rules = backup.rules, groupRules = backup.groupRules, manualEvents = backup.manualEvents)
+            val encoded = RuleLedgerCodec.encode(replacement)
+            if (RuleLedgerCodec.decodeOrNull(encoded) == null) return false
+            preserveAndReplace(preferences, KEY_DATA, original, encoded)
+        }.getOrDefault(false)
+    }
+
     /** Eine veraltete Oberflächenkopie darf neuere Zuordnungen oder Ergebnisse nicht ersetzen. */
     fun saveBusinessState(ledger: RuleLedger, savePresentations: (String) -> Boolean): RuleLedger? = synchronized(LOCK) {
         val before = read().value ?: return@synchronized null

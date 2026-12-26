@@ -14,6 +14,12 @@ class CalendarSessionModel : ViewModel() {
     var state: CalendarControlState? = null
     private val started = mutableSetOf<String>()
 
+    /** Nach erfolgreichem Lesen einen gesperrten Stand ohne alte Bestätigungen verlassen. */
+    fun resetAfterRecovery() {
+        state = null
+        started.clear()
+    }
+
     /** Erneute Composition darf dieselbe laufende Ausgabe nicht nochmals starten. */
     fun claim(kind: String, token: Long): Boolean = started.add("${(kind)}:${(token)}")
 }

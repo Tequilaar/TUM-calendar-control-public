@@ -89,6 +89,32 @@ internal class SourceSnapshotPreferences(context: Context) {
         }
     }
 
+    /** Nur vollständig intakte v1-Slots anbieten. Keine fremden Versionen zurückschreiben. */
+    fun recoverable(): SavedSourceSnapshots? = synchronized(LOCK) {
+        val raw = revision ?: return null
+        if (SourceSnapshotCodec.read(raw).status != StorageStatus.DAMAGED) return null
+        val rows = raw.lineSequence().toList()
+        if (rows.any { !it.startsWith("v1|") }) return null
+        fun intact(slot: String): SavedSourceSnapshot? {
+            val part = rows.filter { it.startsWith("v1|$slot|") }
+            if (part.isEmpty()) return null
+            val text = "v1|active|LATEST\n" + part.joinToString("\n") { it.replaceFirst("v1|$slot|", "v1|latest|") }
+            return SourceSnapshotCodec.read(text).value?.latest
+        }
+        val latest = intact("latest")
+        val previous = intact("previous")
+        if (latest == null && previous == null) return null
+        SavedSourceSnapshots(latest ?: previous, if (latest != null) previous else null)
+    }
+
+    fun restoreReadable(): Boolean = synchronized(LOCK) {
+        val old = revision ?: return false
+        val recovered = recoverable() ?: return false
+        runCatching {
+            com.tequila.tumcalendarcontrol.sync.preserveAndReplace(preferences, KEY, old, SourceSnapshotCodec.encode(recovered))
+        }.getOrDefault(false)
+    }
+
     /** Hintergrundprüfung darf weder die gelesene Revision noch private Daten verändern. */
     fun peek(): SavedSourceSnapshots = storageRead {
         SourceSnapshotCodec.read(preferences.getString(KEY, null))

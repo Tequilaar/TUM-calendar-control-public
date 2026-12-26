@@ -42,10 +42,13 @@ fun RuleBackupScreen(state: CalendarControlState) {
         state.feedback?.let { DesignText(tr(it), 12, Modifier.padding(horizontal = 4.dp), muted = true) }
     }
     DesignConfirmDialog(pending?.let {
+        val changes = it.changesFrom(state.ruleLedger.portableRules())
+        val note = if (state.ruleLedger.rules.isEmpty() && state.ruleLedger.manualEvents.isEmpty() &&
+            state.ruleLedger.groupRules.isEmpty()) "" else tr(message(960, changes.added, changes.changed, changes.removed))
         DesignConfirmRequest(
             kicker = tr(message(719)), title = tr(message(493)),
-            body = tr(message(494, it.summary.ruleCount, it.summary.groupRuleCount, it.summary.manualEventCount)), note = "",
-            cancelLabel = tr(message(197)), confirmLabel = tr(message(495)), danger = false,
+            body = tr(message(494, it.summary.ruleCount, it.summary.groupRuleCount, it.summary.manualEventCount)), note = note,
+            cancelLabel = tr(message(197)), confirmLabel = tr(message(495)), danger = changes.removed > 0,
             onCancel = state::cancelRuleBackupImport, onConfirm = state::confirmRuleBackupImport,
         )
     })

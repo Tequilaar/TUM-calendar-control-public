@@ -180,6 +180,8 @@ class CalendarControlState(
         internal set
     var ruleBackupImportRequested by mutableStateOf(false)
         internal set
+    internal var ruleBackupBase: RuleLedgerBackup? = null
+    internal var ruleImportRequest = 0L
     var pendingRuleBackup by mutableStateOf<RuleLedgerBackup?>(null)
         internal set
     val offlinePreview: SyncPreview = OfflinePreviewSamples.preview()

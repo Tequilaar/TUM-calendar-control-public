@@ -959,4 +959,9 @@
     <string name="msg_0957" formatted="false">"Storage is unavailable. Unlock the device and retry. Calendar changes are paused."</string>
     <string name="msg_0958" formatted="false">"Retry reading saved data"</string>
     <string name="msg_0959" formatted="false">"The current key cannot open the saved connection. Retry after unlocking. Do not clear app data."</string>
+    <string name="msg_0960" formatted="false">"Added {0}, changed {1}, removed {2}. Existing calendar links are retained."</string>
+    <string name="msg_0961" formatted="false">"The local data is busy or has changed. Preview the backup again."</string>
+    <string name="msg_0962" formatted="false">"The damaged original will be kept. This backup cannot recover calendar links, connection details or events."</string>
+    <string name="msg_0963" formatted="false">"Restore readable snapshot"</string>
+    <string name="msg_0964" formatted="false">"Keep the original and restore only the readable data on this device. No calendar changes."</string>
 </resources>

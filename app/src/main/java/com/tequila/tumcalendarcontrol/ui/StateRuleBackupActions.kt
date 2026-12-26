@@ -18,23 +18,40 @@ fun CalendarControlState.consumeRuleBackupExportRequest() { ruleBackupExportRequ
 fun CalendarControlState.resolveRuleBackupExport(saved: Boolean) { feedback = if (saved) message(265) else message(266) }
 
 /** SAF-Inhalt nur als zu bestätigender Entwurf im Speicher; Regelbestand vor Bestätigung unverändert. */
-fun CalendarControlState.requestRuleBackupImport() { ruleBackupImportRequested = true }
+fun CalendarControlState.requestRuleBackupImport() {
+    cancelRuleBackupImport()
+    ruleBackupImportRequested = true
+}
 
 fun CalendarControlState.consumeRuleBackupImportRequest() { ruleBackupImportRequested = false }
 
 fun CalendarControlState.resolveRuleBackupImport(text: String?) {
-    pendingRuleBackup = text?.let(RuleLedgerBackupCodec::decode)
+    previewRuleImport(text?.let(RuleLedgerBackupCodec::decode))
+}
+
+internal fun CalendarControlState.previewRuleImport(backup: com.tequila.tumcalendarcontrol.sync.RuleLedgerBackup?) {
+    ruleBackupBase = backup?.let { ruleLedger.portableRules() }
+    pendingRuleBackup = backup
     feedback = if (pendingRuleBackup == null) message(267) else message(268)
 }
 
-fun CalendarControlState.cancelRuleBackupImport() { pendingRuleBackup = null }
+fun CalendarControlState.cancelRuleBackupImport() {
+    ruleImportRequest++
+    ruleBackupBase = null
+    pendingRuleBackup = null
+}
 
 fun CalendarControlState.confirmRuleBackupImport() {
     val backup = pendingRuleBackup ?: return
+    if (managedSyncInProgress || cleanupCatalogReadTargets.isNotEmpty() || ruleBackupBase != ruleLedger.portableRules()) {
+        cancelRuleBackupImport()
+        feedback = message(961)
+        return
+    }
     val nextLedger = ruleLedger.copy(rules = backup.rules, manualEvents = backup.manualEvents, groupRules = backup.groupRules)
     val nextCourses = projectedCourses(nextLedger)
     if (!commitUserData(nextLedger, nextCourses)) return
     invalidateWritePreview()
-    pendingRuleBackup = null
+    cancelRuleBackupImport()
     feedback = message(269)
 }

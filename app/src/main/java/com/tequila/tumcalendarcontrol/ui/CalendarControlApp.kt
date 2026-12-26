@@ -28,6 +28,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.tequila.tumcalendarcontrol.sync.PrivateSyncConfigurationStore
@@ -40,7 +44,6 @@ import com.tequila.tumcalendarcontrol.sync.RuleLedgerBackupCodec
 import com.tequila.tumcalendarcontrol.sync.SourceCheckSettingsStore
 import com.tequila.tumcalendarcontrol.domain.SampleCourses
 private const val SourceReadDeadlineMillis = 35_000L
-private const val MAX_RULE_BACKUP_CHARS = 1_000_000
 private const val SourceReadLogTag = "TumSourceRead"
 
 /** entry: Einstiegsziel aus Hinweis oder Widget (nur Navigation); nach Anwendung onEntryHandled. */
@@ -65,20 +68,24 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
     val privateSyncConfigurationStore = remember(context) { PrivateSyncConfigurationStore(context) }
     val ruleLedgerPreferences = remember(context) { RuleLedgerPreferences(context) }
     var readAttempt by remember { mutableStateOf(0) }
+    val retryRead = {
+        session.resetAfterRecovery()
+        readAttempt += 1
+    }
     val ledgerRead = remember(context, readAttempt) { ruleLedgerPreferences.read() }
     if (ledgerRead.value == null) {
-        StorageRecovery(language, ledgerRead.status) { readAttempt++ }
+        StorageRecovery(language, ledgerRead.status, ledger = ruleLedgerPreferences, retry = retryRead)
         return
     }
     val connectionRead = remember(context, readAttempt) { privateSyncConfigurationStore.read() }
     if (connectionRead.value == null) {
-        StorageRecovery(language, connectionRead.status) { readAttempt++ }
+        StorageRecovery(language, connectionRead.status, retry = retryRead)
         return
     }
     val courseOverridePreferences = remember(context) { CourseOverridePreferences(context) }
     val displayRead = remember(context, readAttempt) { courseOverridePreferences.read() }
     if (displayRead.value == null) {
-        StorageRecovery(language, displayRead.status) { readAttempt++ }
+        StorageRecovery(language, displayRead.status, retry = retryRead)
         return
     }
     val userDataPersistence = remember(ruleLedgerPreferences, courseOverridePreferences) {
@@ -91,7 +98,7 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
     val sourceSnapshotPreferences = remember(context) { SourceSnapshotPreferences(context) }
     val snapshotRead = remember(context, readAttempt) { sourceSnapshotPreferences.read() }
     if (snapshotRead.value == null) {
-        StorageRecovery(language, snapshotRead.status) { readAttempt++ }
+        StorageRecovery(language, snapshotRead.status, snapshots = sourceSnapshotPreferences, retry = retryRead)
         return
     }
     val initialSourceSnapshots = snapshotRead.required()
@@ -130,22 +137,22 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
     val ruleBackupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val saved = uri?.let {
             runCatching {
-                context.contentResolver.openOutputStream(it)?.bufferedWriter()?.use { writer ->
-                    writer.write(RuleLedgerBackupCodec.encode(state.ruleLedger))
+                val encoded = RuleLedgerBackupCodec.encode(ruleLedgerPreferences.load())
+                check(RuleLedgerBackupCodec.decode(encoded) != null)
+                context.contentResolver.openOutputStream(it, "wt")?.bufferedWriter()?.use { writer ->
+                    writer.write(encoded)
                 } ?: error(message(215))
             }.isSuccess
         } == true
         state.resolveRuleBackupExport(saved)
     }
+    val importScope = rememberCoroutineScope()
     val ruleBackupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val backupText = uri?.let {
-            runCatching {
-                context.contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
-                    reader.readText().also { text -> require(text.length <= MAX_RULE_BACKUP_CHARS) }
-                } ?: error(message(215))
-            }.getOrNull()
+        val request = state.ruleImportRequest
+        if (uri == null) state.cancelRuleBackupImport() else importScope.launch {
+            val draft = withContext(Dispatchers.IO) { context.contentResolver.readRuleBackup(uri) }
+            if (session.state === state && request == state.ruleImportRequest) state.previewRuleImport(draft)
         }
-        state.resolveRuleBackupImport(backupText)
     }
     val googleAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         googleAuthorizationCoordinator.resolveResult(result.resultCode, result.data, state::resolveGoogleAuthorization)

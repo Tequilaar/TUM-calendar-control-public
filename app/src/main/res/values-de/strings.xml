@@ -959,4 +959,9 @@
     <string name="msg_0957" formatted="false">"Speicher nicht verfügbar. Gerät entsperren und erneut versuchen. Kalenderänderungen sind gesperrt."</string>
     <string name="msg_0958" formatted="false">"Gespeicherte Daten erneut lesen"</string>
     <string name="msg_0959" formatted="false">"Die Verbindung lässt sich mit dem Schlüssel nicht öffnen. Nach dem Entsperren erneut versuchen. App-Daten nicht löschen."</string>
+    <string name="msg_0960" formatted="false">"{0} neu, {1} geändert, {2} entfernt. Kalenderzuordnungen bleiben erhalten."</string>
+    <string name="msg_0961" formatted="false">"Lokale Daten sind belegt oder geändert. Vorschau erneut öffnen."</string>
+    <string name="msg_0962" formatted="false">"Das beschädigte Original bleibt erhalten. Kalenderzuordnungen, Verbindungen und Termine werden nicht wiederhergestellt."</string>
+    <string name="msg_0963" formatted="false">"Lesbaren Stand wiederherstellen"</string>
+    <string name="msg_0964" formatted="false">"Original behalten und nur lesbare Daten lokal wiederherstellen. Keine Kalenderänderungen."</string>
 </resources>

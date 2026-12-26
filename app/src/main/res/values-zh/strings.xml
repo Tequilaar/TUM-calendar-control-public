@@ -959,4 +959,9 @@
     <string name="msg_0957" formatted="false">"存储暂不可用，请解锁设备后重试。已暂停日历操作。"</string>
     <string name="msg_0958" formatted="false">"重新读取已保存的数据"</string>
     <string name="msg_0959" formatted="false">"当前密钥无法读取连接配置，请解锁后重试。请勿清除应用数据。"</string>
+    <string name="msg_0960" formatted="false">"新增 {0} 条，修改 {1} 条，移除 {2} 条。保留现有日历映射。"</string>
+    <string name="msg_0961" formatted="false">"本机数据正在使用或已改变，请重新预览备份。"</string>
+    <string name="msg_0962" formatted="false">"会保留损坏的原文。此备份无法恢复日历映射、连接配置或日历中的事件。"</string>
+    <string name="msg_0963" formatted="false">"恢复可读取的快照"</string>
+    <string name="msg_0964" formatted="false">"保留原始资料，只在本机恢复可读取的部分，不改动日历。"</string>
 </resources>
