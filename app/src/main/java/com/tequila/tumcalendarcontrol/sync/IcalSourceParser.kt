@@ -18,12 +18,11 @@ import java.io.StringReader
 import java.time.Instant
 
 class IcalSourceParser {
-    /** Null-UID-Liste akzeptiert alle Quellkurse; andere Listen nur für alte explizite Filter. windowStart/windowEnd begrenzen unendliche RRULE-Auswertung. */
+    /** windowStart/windowEnd begrenzen unendliche RRULE-Auswertung. */
     fun parse(
         icsText: String,
         windowStart: Instant,
         windowEnd: Instant,
-        allowedSourceUids: Set<String>? = null,
     ): IcalImportResult {
         require(windowEnd.isAfter(windowStart)) { message(84) }
         Ical4jRuntimeConfiguration.configureOfflineCache()
@@ -36,10 +35,6 @@ class IcalSourceParser {
             val uid = event.uid?.value
             if (uid.isNullOrBlank()) {
                 skipped += IcalSkippedEvent(null, IcalSkipReason.MISSING_UID)
-                return@forEach
-            }
-            if (allowedSourceUids != null && uid !in allowedSourceUids) {
-                skipped += IcalSkippedEvent(uid, IcalSkipReason.NOT_CONFIRMED_FIXPLATZ)
                 return@forEach
             }
             val recurrenceId = event.recurrenceId?.date?.toInstant()?.toString()

@@ -35,11 +35,8 @@ fun CalendarControlState.updateSelectedCourseOverride(override: CourseLocalOverr
 }
 
 /** Neue Termine ohne Regel standardmäßig blau; gleicher Dreizustandseditor für Einzel-/Mehrfachwahl. */
-fun CalendarControlState.sourceAttendanceFor(sourceUid: String): AttendanceState = GroupAttendanceRuleResolver
-    .materialize(ruleLedger, currentSourceOccurrences)
-    .firstOrNull { it.sourceUid == sourceUid }
-    ?.defaultState
-    ?: AttendanceState.CHOOSE_TO_ATTEND
+fun CalendarControlState.sourceAttendanceFor(sourceUid: String): AttendanceState =
+    courses.firstOrNull { it.id == sourceUid }?.attendance ?: AttendanceState.CHOOSE_TO_ATTEND
 
 fun CalendarControlState.openSourceAttendanceEditor(selection: Set<SourceOccurrenceIdentity> = selectedSourceOccurrences) {
     if (selection.isEmpty()) {
@@ -156,7 +153,7 @@ fun CalendarControlState.confirmAttendance() {
     }
     val command = attendanceCommand() ?: return
     val selectedRule = ruleLedger.rules.firstOrNull { it.sourceUid == selectedCourseId }
-        ?: SyncRule(selectedCourseId, hasConfirmedFixplatz = selectedCourse.hasFixedPlus, defaultState = selectedCourse.attendance)
+        ?: SyncRule(selectedCourseId, defaultState = selectedCourse.attendance)
     val nextLedger = ruleLedger.copy(rules = RuleLedgerEditor.apply(
         ruleLedger.rules.filterNot { it.sourceUid == selectedCourseId } + selectedRule,
         command,

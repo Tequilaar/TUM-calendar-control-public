@@ -21,7 +21,6 @@ object SampleSchedule {
     fun events(): List<PreviewEvent> {
         val rule = CourseRule(
             sourceUid = "sample-fixed-course",
-            hasFixedPlus = true,
             defaultState = AttendanceState.CHOOSE_TO_ATTEND,
             stopAttendingFrom = LocalDate.of(2026, 10, 19),
             instanceOverrides = mapOf("2026-10-12T10:00" to AttendanceState.MUST_ATTEND),

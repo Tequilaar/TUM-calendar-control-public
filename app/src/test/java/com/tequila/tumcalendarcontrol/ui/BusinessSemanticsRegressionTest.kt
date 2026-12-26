@@ -91,7 +91,8 @@ class BusinessSemanticsRegressionTest {
 
         assertEquals(1, state.managedCancelledMappedCount)
         assertEquals(0, state.managedSourceCandidateCount)
-        assertEquals(TumEventStatus.CANCELLED, state.courses.single().sourceStatus)
+        assertTrue(state.currentSourceOccurrences.single().isCancelled)
+        assertTrue(state.courses.isEmpty())
     }
 
     @Test fun `切换快照保留仍存在的精确选择并移除取消项`() {

@@ -23,6 +23,7 @@ import com.tequila.tumcalendarcontrol.sync.SourceCalendarOccurrence
 import com.tequila.tumcalendarcontrol.sync.SourceCourse
 import com.tequila.tumcalendarcontrol.sync.SourceOccurrenceIdentity
 import com.tequila.tumcalendarcontrol.sync.GroupAttendanceRuleEditor
+import com.tequila.tumcalendarcontrol.sync.GroupAttendanceRuleResolver
 
 /** Reines Lesezustandsergebnis; Aufrufer entscheidet Rückmeldung oder Hintergrundauftrag. */
 internal sealed interface SourceReadRequest {
@@ -239,9 +240,9 @@ internal class SourceReadWorkflowState(initialSnapshots: SavedSourceSnapshots = 
                 state = attendance,
             )
         }
-        val existing = currentLedger.rules.associateBy(SyncRule::sourceUid)
+        val existing = GroupAttendanceRuleResolver.materialize(currentLedger, occurrences).associateBy(SyncRule::sourceUid)
         val ensuredRules = sourceUids.map { sourceUid ->
-            existing[sourceUid] ?: SyncRule(sourceUid, hasConfirmedFixplatz = true, defaultState = AttendanceState.CHOOSE_TO_ATTEND)
+            existing[sourceUid] ?: SyncRule(sourceUid)
         }
         val nextRules = RuleLedgerEditor.apply(
                 RuleLedgerEditor.apply(currentLedger.rules.filterNot { it.sourceUid in sourceUids } + ensuredRules, command),

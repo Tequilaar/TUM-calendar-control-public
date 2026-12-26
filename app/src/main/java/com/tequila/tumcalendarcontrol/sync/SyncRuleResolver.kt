@@ -15,8 +15,8 @@ import java.time.ZoneId
 data class SyncRule(
     val sourceUid: String,
     /** Historisches Feld nur zur Kompatibilität privater Regeln; keine Import-/Ausgabesperre mehr. */
-    val hasConfirmedFixplatz: Boolean,
-    val defaultState: AttendanceState,
+    val legacyFixplatzFlag: Boolean = false,
+    val defaultState: AttendanceState = AttendanceState.CHOOSE_TO_ATTEND,
     val stopAttendingFrom: LocalDate? = null,
     /** Datumsregeln für Grün/Blau/Grau; Vorrang vor Standardregel, nach Einzelterminausnahme. */
     val futureStateOverrides: Map<LocalDate, AttendanceState> = emptyMap(),
@@ -26,9 +26,10 @@ data class SyncRule(
 
 object SyncRuleResolver {
     /** Einzelterminausnahme zuerst; grauer Stichtag betrifft nur diesen und folgende Tage. Abgesagte Termine bleiben ausgeschlossen. */
-    fun resolve(rule: SyncRule, occurrence: SourceCalendarOccurrence, zoneId: ZoneId): AttendanceState? {
+    fun resolve(rule: SyncRule?, occurrence: SourceCalendarOccurrence, zoneId: ZoneId): AttendanceState? {
+        if (!occurrence.isEligible) return null
+        if (rule == null) return AttendanceState.CHOOSE_TO_ATTEND
         require(rule.sourceUid == occurrence.sourceUid) { message(134) }
-        if (occurrence.isCancelled) return null
         rule.instanceOverrides[occurrence.instanceKey]?.let { return it }
         val date = occurrence.startsAt.atZone(zoneId).toLocalDate()
         (rule.futureStateOverrides.mapKeys { it.key.atStartOfDay(zoneId).toInstant() } + rule.futureInstantOverrides)

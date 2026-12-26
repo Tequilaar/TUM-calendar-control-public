@@ -1,5 +1,5 @@
 /*
- * Aufgabe: Fixplatz-Zulassung, Standardstatus, Stichtag und Einzelterminausnahmen eines Kurses darstellen.
+ * Aufgabe: Standardstatus, Stichtag und Einzelterminausnahmen eines Kurses darstellen.
  * Ein-/Ausgabe: Lokale Regelwerte -> von AttendanceResolver auswertbare Kursregel.
  * Nebenwirkungen: Keine externen Aktionen; reine Berechnung/Darstellung oder bestehende Aufrufrückmeldung.
  * Nicht zuständig: Fixplatz-Erkennung in TUMonline oder Erzeugung von Wiederholungsinstanzen.
@@ -10,7 +10,8 @@ import java.time.LocalDate
 
 data class CourseRule(
     val sourceUid: String,
-    val hasFixedPlus: Boolean,
+    /** Historisches Feld der Offline-Beispiele, ohne Einfluss auf die Teilnahme. */
+    val hasFixedPlus: Boolean = false,
     val defaultState: AttendanceState,
     val stopAttendingFrom: LocalDate? = null,
     val instanceOverrides: Map<String, AttendanceState> = emptyMap(),

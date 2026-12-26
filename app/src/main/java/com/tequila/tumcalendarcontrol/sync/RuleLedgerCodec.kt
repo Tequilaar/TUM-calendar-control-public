@@ -21,7 +21,7 @@ object RuleLedgerCodec {
     fun encode(ledger: RuleLedger): String = buildList {
         add(VERSION)
         ledger.rules.sortedBy(SyncRule::sourceUid).forEach { rule ->
-            add(listOf("r", pack(rule.sourceUid), rule.hasConfirmedFixplatz, rule.defaultState.name, rule.stopAttendingFrom ?: "").joinToString("|"))
+            add(listOf("r", pack(rule.sourceUid), rule.legacyFixplatzFlag, rule.defaultState.name, rule.stopAttendingFrom ?: "").joinToString("|"))
             rule.futureStateOverrides.toSortedMap().forEach { (date, state) -> add(listOf("f", pack(rule.sourceUid), date, state.name).joinToString("|")) }
             rule.instanceOverrides.toSortedMap().forEach { (key, state) -> add(listOf("i", pack(rule.sourceUid), pack(key), state.name).joinToString("|")) }
             rule.futureInstantOverrides.toSortedMap().forEach { (time, state) -> add(listOf("t", pack(rule.sourceUid), time, state.name).joinToString("|")) }

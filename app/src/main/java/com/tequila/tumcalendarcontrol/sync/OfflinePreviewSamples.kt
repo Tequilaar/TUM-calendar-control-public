@@ -14,6 +14,6 @@ object OfflinePreviewSamples {
             SyncChange(SyncChangeType.REMOVE, ManagedEventIdentity("synthetic-course-c", "2026-10-08T06:00:00Z")),
             SyncChange(SyncChangeType.KEEP, ManagedEventIdentity("synthetic-course-d", "2026-10-09T10:00:00Z")),
         ),
-        skipped = listOf(IcalSkippedEvent("synthetic-pending", IcalSkipReason.NOT_CONFIRMED_FIXPLATZ)),
+        skipped = listOf(IcalSkippedEvent("synthetic-missing-time", IcalSkipReason.MISSING_TIME)),
     )
 }

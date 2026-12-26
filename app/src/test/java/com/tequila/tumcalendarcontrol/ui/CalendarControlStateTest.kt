@@ -312,7 +312,7 @@ class CalendarControlStateTest {
     }
 
     @Test
-    fun `本机课程覆盖不改写来源字段 且来源筛选不改变Fixplatz资格`() {
+    fun `本机课程覆盖不改写来源字段 且来源筛选不改变报名状态`() {
         val state = CalendarControlState()
         state.openCourse("course-b")
 
@@ -322,7 +322,7 @@ class CalendarControlStateTest {
         assertEquals("课程 B", state.selectedCourse.title)
         assertEquals("本机名称", state.selectedCourse.localOverride.title)
         assertFalse(state.searchedCourses.any { it.id == "course-b" })
-        assertTrue(state.selectedCourse.hasFixedPlus)
+        assertEquals(TumEventStatus.PLANNED, state.selectedCourse.sourceStatus)
     }
 
     @Test

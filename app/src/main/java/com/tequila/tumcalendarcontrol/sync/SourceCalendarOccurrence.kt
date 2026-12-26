@@ -25,6 +25,9 @@ data class SourceCalendarOccurrence(
     val isCancelled: Boolean,
     val location: String = "",
 ) {
+    /** Nur aktive Quelltermine mit stabiler Identität sind auswählbar. Anmeldung bleibt unbekannt. */
+    val isEligible: Boolean get() = !isCancelled && sourceUid.isNotBlank() && instanceKey.isNotBlank()
+
     /** Auswahl und Synchronisierung verwenden UID und Originalinstanz gemeinsam, damit andere Wiederholungen nicht versehentlich ausgewählt werden. */
     val identity: SourceOccurrenceIdentity get() = SourceOccurrenceIdentity(sourceUid, instanceKey)
 }
@@ -42,5 +45,6 @@ data class IcalSkippedEvent(
 enum class IcalSkipReason(val label: String) {
     MISSING_UID(message(122)),
     MISSING_TIME(message(123)),
+    /** Nur zum Lesen des historischen Zählers in v1-Snapshots. */
     NOT_CONFIRMED_FIXPLATZ(message(124)),
 }

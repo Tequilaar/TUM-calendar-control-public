@@ -23,9 +23,9 @@ object SourceCourseCatalog {
     /** UID ist einziger Zugehörigkeitsschlüssel; Titel nur zur Anzeige, nie zur Zusammenführung oder Regelidentität. */
     fun from(occurrences: List<SourceCalendarOccurrence>): List<SourceCourse> = occurrences
         .groupBy(SourceCalendarOccurrence::sourceUid)
-        .map { (sourceUid, items) ->
-            val ordered = items.sortedBy(SourceCalendarOccurrence::startsAt)
-            val representative = ordered.firstOrNull { !it.isCancelled } ?: ordered.first()
+        .mapNotNull { (sourceUid, items) ->
+            val ordered = items.filter(SourceCalendarOccurrence::isEligible).sortedBy(SourceCalendarOccurrence::startsAt)
+            val representative = ordered.firstOrNull() ?: return@mapNotNull null
             SourceCourse(
                 sourceUid = sourceUid,
                 title = representative.title,
@@ -33,8 +33,8 @@ object SourceCourseCatalog {
                 firstStart = ordered.first().startsAt,
                 lastEnd = ordered.maxOf(SourceCalendarOccurrence::endsAt),
                 representativeInstanceKey = representative.instanceKey,
-                occurrenceCount = ordered.size,
-                cancelledOccurrenceCount = ordered.count(SourceCalendarOccurrence::isCancelled),
+                occurrenceCount = items.size,
+                cancelledOccurrenceCount = items.count(SourceCalendarOccurrence::isCancelled),
             )
         }
         .sortedWith(compareBy<SourceCourse> { it.firstStart }.thenBy { it.sourceUid })

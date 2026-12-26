@@ -15,8 +15,7 @@ data class Course(
     val location: String,
     val attendance: AttendanceState,
     val isFavorite: Boolean,
-    val hasFixedPlus: Boolean = true,
-    val sourceStatus: TumEventStatus = TumEventStatus.FIX,
+    val sourceStatus: TumEventStatus = TumEventStatus.UNKNOWN,
     val localOverride: CourseLocalOverride = CourseLocalOverride(),
     /** Anzeigezeile unabhängig von Kurs-UID; Einzelaktionen benötigen den ursprünglichen Instanzschlüssel. */
     val instanceKey: String? = null,
@@ -26,7 +25,7 @@ data class Course(
 
 val Course.browseKey: String get() = "$id\u0000${instanceKey.orEmpty()}"
 
-/** Quellstatus dient nur dem Anzeigefilter; ersetzt keine bestätigte Fixplatz-Ausgabeberechtigung. */
+/** Quellstatus dient nur dem Anzeigefilter und ist keine Schreibfreigabe. */
 enum class TumEventStatus(val label: String) {
     UNKNOWN(message(10)), FIX("fix"), PLANNED("geplant"), MOVED("verschoben"), CANCELLED("abgesagt"), REJECTED("abgelehnt"), DELETED("gelöscht"),
 }

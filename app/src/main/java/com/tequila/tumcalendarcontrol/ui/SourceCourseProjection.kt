@@ -8,7 +8,6 @@ package com.tequila.tumcalendarcontrol.ui
 
 import com.tequila.tumcalendarcontrol.i18n.message
 
-import com.tequila.tumcalendarcontrol.domain.AttendanceState
 import com.tequila.tumcalendarcontrol.domain.Course
 import com.tequila.tumcalendarcontrol.domain.CourseWeekday
 import com.tequila.tumcalendarcontrol.domain.TumEventStatus
@@ -32,8 +31,11 @@ internal object SourceCourseProjection {
     ): List<Course> {
         val previousByUid = previousCourses.associateBy(Course::id)
         val rulesByUid = rules.associateBy(SyncRule::sourceUid)
-        return occurrences.sortedBy { it.startsAt }.map { occurrence ->
-            val source = sourceCourses.first { it.sourceUid == occurrence.sourceUid }
+        val catalog = sourceCourses.associateBy(SourceCourse::sourceUid)
+        return occurrences.sortedBy { it.startsAt }.mapNotNull { occurrence ->
+            val attendance = SyncRuleResolver.resolve(rulesByUid[occurrence.sourceUid], occurrence, sourceZone)
+                ?: return@mapNotNull null
+            val source = catalog[occurrence.sourceUid] ?: return@mapNotNull null
             val previous = previousByUid[source.sourceUid]
             val presentation = previous?.let { CoursePresentation(it.isFavorite, it.localOverride) }
                 ?: savedPresentations[source.sourceUid]
@@ -43,13 +45,9 @@ internal object SourceCourseProjection {
                 title = occurrence.title,
                 schedule = occurrence.toDisplaySchedule(),
                 location = occurrence.location,
-                attendance = occurrence.let { item ->
-                    rulesByUid[source.sourceUid]?.let { SyncRuleResolver.resolve(it, item, sourceZone) }
-                } ?: previous?.attendance ?: AttendanceState.CHOOSE_TO_ATTEND,
+                attendance = attendance,
                 isFavorite = presentation.isFavorite ?: false,
-                // iCal hat keinen verlässlichen TUM-Anmeldestatus; alter Fixplatz-Filter darf keine Kurse ausblenden.
-                hasFixedPlus = true,
-                sourceStatus = if (occurrence.isCancelled) TumEventStatus.CANCELLED else TumEventStatus.UNKNOWN,
+                sourceStatus = TumEventStatus.UNKNOWN,
                 localOverride = presentation.localOverride,
                 instanceKey = occurrence.instanceKey,
                 startsAt = occurrence.startsAt,

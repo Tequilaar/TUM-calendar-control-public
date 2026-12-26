@@ -22,7 +22,7 @@ class SyncRuleResolverTest {
     fun `灰色截点不追溯历史且单实例覆盖优先`() {
         val rule = SyncRule(
             sourceUid = uid,
-            hasConfirmedFixplatz = true,
+            legacyFixplatzFlag = true,
             defaultState = AttendanceState.CHOOSE_TO_ATTEND,
             stopAttendingFrom = LocalDate.of(2026, 10, 15),
             instanceOverrides = mapOf("override" to AttendanceState.MUST_ATTEND),

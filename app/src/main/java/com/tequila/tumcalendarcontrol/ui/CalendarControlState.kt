@@ -291,13 +291,13 @@ class CalendarControlState(
 
     /** Kein verlässliches TUM-Statusfeld in echter Quelle; gelesenen Katalog vollständig anzeigen. */
     val displayedCourses: List<Course>
-        get() = if (sourceCatalogLoaded) courses else courses.filter { it.hasFixedPlus && it.sourceStatus in visibleSourceStatuses }
+        get() = if (sourceCatalogLoaded) courses else courses.filter { it.sourceStatus in visibleSourceStatuses }
 
     val searchedCourses: List<Course>
         get() = displayedCourses.filter { it.displayTitle.contains(searchQuery, ignoreCase = true) }
 
     val favoriteCourses: List<Course>
-        get() = courses.filter { it.isFavorite && it.hasFixedPlus }
+        get() = courses.filter { it.isFavorite }
 
     /** Haupttabs animieren nach relativer Position; hierarchische Details weiterhin vorwärts. */
     fun open(screen: AppScreen) {

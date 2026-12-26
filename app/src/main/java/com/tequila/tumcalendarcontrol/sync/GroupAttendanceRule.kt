@@ -34,12 +34,14 @@ object GroupAttendanceRuleResolver {
     fun materialize(ledger: RuleLedger, occurrences: List<SourceCalendarOccurrence>): List<SyncRule> {
         val existing = ledger.rules.associateBy(SyncRule::sourceUid)
         val groups = ledger.groupRules.associateBy(GroupAttendanceRule::groupKey)
-        val generated = occurrences.groupBy(SourceCalendarOccurrence::sourceUid).mapNotNull { (uid, items) ->
+        val generated = occurrences.filter(SourceCalendarOccurrence::isEligible).groupBy(SourceCalendarOccurrence::sourceUid).mapNotNull { (uid, items) ->
             if (uid in existing) return@mapNotNull null
-            val group = groups[SourceCourseGroupKey.fromTitle(items.first().title)] ?: return@mapNotNull null
+            // Bei mehrdeutigen oder leeren Gruppentiteln keine UID-weite Regel ableiten.
+            val key = items.map { SourceCourseGroupKey.fromTitle(it.title) }.distinct().singleOrNull()
+                ?.takeIf { items.first().title.isNotBlank() } ?: return@mapNotNull null
+            val group = groups[key] ?: return@mapNotNull null
             SyncRule(
                 sourceUid = uid,
-                hasConfirmedFixplatz = true,
                 defaultState = group.defaultState ?: AttendanceState.CHOOSE_TO_ATTEND,
                 futureStateOverrides = group.futureStateOverrides,
                 futureInstantOverrides = group.futureInstantOverrides,

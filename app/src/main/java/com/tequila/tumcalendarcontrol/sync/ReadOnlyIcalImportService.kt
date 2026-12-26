@@ -52,14 +52,15 @@ class ReadOnlyIcalImportService(
             )
         }.getOrElse { return IcalReadOnlyImportResult.Failure(message(119)) }
         val occurrences = parsed.occurrences
+        val eligible = occurrences.filter(SourceCalendarOccurrence::isEligible)
         val courses = SourceCourseCatalog.from(occurrences)
         return IcalReadOnlyImportResult.Success(
             IcalReadOnlyPreview(
                 sourceEventCount = occurrences.size + parsed.skipped.size,
-                manageableOccurrenceCount = occurrences.size,
+                manageableOccurrenceCount = eligible.size,
                 skippedByReason = parsed.skipped.groupingBy { it.reason }.eachCount(),
-                firstManageableStart = occurrences.minOfOrNull(SourceCalendarOccurrence::startsAt),
-                lastManageableEnd = occurrences.maxOfOrNull(SourceCalendarOccurrence::endsAt),
+                firstManageableStart = eligible.minOfOrNull(SourceCalendarOccurrence::startsAt),
+                lastManageableEnd = eligible.maxOfOrNull(SourceCalendarOccurrence::endsAt),
                 courses = courses,
                 occurrences = occurrences,
             ),

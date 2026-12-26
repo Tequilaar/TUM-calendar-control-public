@@ -9,15 +9,14 @@ package com.tequila.tumcalendarcontrol.domain
 import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AttendanceResolverTest {
     @Test
-    fun `未确认 Fixplatz 的课程不导入`() {
+    fun `旧报名字段为假时仍按蓝色规则显示`() {
         val rule = rule(hasFixedPlus = false)
 
-        assertNull(AttendanceResolver.resolve(rule, occurrence("2026-10-05T10:00")))
+        assertEquals(AttendanceState.CHOOSE_TO_ATTEND, AttendanceResolver.resolve(rule, occurrence("2026-10-05T10:00")))
     }
 
     @Test

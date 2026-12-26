@@ -29,15 +29,18 @@ data class SavedSourceSnapshot(
     val skippedByReason: Map<IcalSkipReason, Int>,
     val occurrences: List<SourceCalendarOccurrence>,
 ) {
-    fun toPreview(): IcalReadOnlyPreview = IcalReadOnlyPreview(
-        sourceEventCount = sourceEventCount,
-        manageableOccurrenceCount = occurrences.size,
-        skippedByReason = skippedByReason,
-        firstManageableStart = occurrences.minOfOrNull(SourceCalendarOccurrence::startsAt),
-        lastManageableEnd = occurrences.maxOfOrNull(SourceCalendarOccurrence::endsAt),
-        courses = SourceCourseCatalog.from(occurrences),
-        occurrences = occurrences,
-    )
+    fun toPreview(): IcalReadOnlyPreview {
+        val eligible = occurrences.filter(SourceCalendarOccurrence::isEligible)
+        return IcalReadOnlyPreview(
+            sourceEventCount = sourceEventCount,
+            manageableOccurrenceCount = eligible.size,
+            skippedByReason = skippedByReason,
+            firstManageableStart = eligible.minOfOrNull(SourceCalendarOccurrence::startsAt),
+            lastManageableEnd = eligible.maxOfOrNull(SourceCalendarOccurrence::endsAt),
+            courses = SourceCourseCatalog.from(occurrences),
+            occurrences = occurrences,
+        )
+    }
 
     companion object {
         fun from(preview: IcalReadOnlyPreview, capturedAt: Instant = Instant.now()): SavedSourceSnapshot = SavedSourceSnapshot(

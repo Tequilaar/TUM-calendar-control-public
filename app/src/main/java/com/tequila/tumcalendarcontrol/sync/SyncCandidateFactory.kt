@@ -27,9 +27,7 @@ class SyncCandidateFactory(private val zoneId: ZoneId = ZoneId.of("Europe/Berlin
         val sourceEvents = occurrences.asSequence()
             .filter { it.identity in selectedSourceOccurrences }
             .mapNotNull { occurrence ->
-            val rule = rulesByUid[occurrence.sourceUid]
-                ?: SyncRule(occurrence.sourceUid, hasConfirmedFixplatz = true, defaultState = AttendanceState.CHOOSE_TO_ATTEND)
-            SyncRuleResolver.resolve(rule, occurrence, zoneId)?.let { state ->
+            SyncRuleResolver.resolve(rulesByUid[occurrence.sourceUid], occurrence, zoneId)?.let { state ->
                 val override = overrides[occurrence.sourceUid]
                 val meeting = override?.meetingTime
                 val originalDay = occurrence.startsAt.atZone(zoneId).toLocalDate()
