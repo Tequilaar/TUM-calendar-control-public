@@ -63,6 +63,11 @@ fun ClassLiveScreen() {
             // Einschalten ohne Berechtigung: Systemdialog (ab Android 13), sonst bleibt nur der Hinweis.
             if (enabled && permissionMissing && Build.VERSION.SDK_INT >= 33) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        if (settings.enabled && remember(context, settings.enabled) {
+                com.tequila.tumcalendarcontrol.widget.ConfirmedSchedule.read(context).needsReview
+            }) {
+            DesignText(tr(message(1047)), 12, LiveInset.testTag("class-live-review"), muted = true)
+        }
         if (settings.enabled && permissionMissing) {
             DesignText(tr(message(939)), 12, LiveInset.testTag("class-live-permission"), color = LocalDesignColors.current.danger)
         }

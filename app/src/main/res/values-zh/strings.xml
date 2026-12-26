@@ -1045,4 +1045,6 @@
     <string name="msg_1043" formatted="false">"日程已写入，提醒和本机检查点未核实。已停止。"</string>
     <string name="msg_1044" formatted="false">"不改动现有提醒"</string>
     <string name="msg_1045" formatted="false">"绿色课程提前 {0} 分钟提醒"</string>
+    <string name="msg_1046" formatted="false">"待核实"</string>
+    <string name="msg_1047" formatted="false">"按最近确认的写入记录显示。版本待核实的日程已隐藏，暂停对应的课程实况提醒。"</string>
 </resources>

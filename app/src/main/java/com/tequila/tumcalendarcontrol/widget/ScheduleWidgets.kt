@@ -9,7 +9,6 @@
  */
 package com.tequila.tumcalendarcontrol.widget
 
-import com.tequila.tumcalendarcontrol.sync.boundTo
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -78,7 +77,7 @@ object ScheduleWidgets {
 
     /**
      * Alle platzierten Widgets neu zeichnen (nach Ausgabe, Einstellungsänderung, App im Hintergrund, Systemereignis).
-     * Ohne platzierte Widgets passiert nichts außer dem Laden der Daten; Fehler beim Laden ergeben „noch nichts geschrieben“.
+     * Ohne platzierte Widgets passiert nichts außer dem Laden der Daten; Fehler beim Laden ergeben einen Prüfhinweis.
      */
     fun refreshAll(context: Context, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()) {
         val app = context.applicationContext
@@ -88,10 +87,8 @@ object ScheduleWidgets {
         val placed = providers.map { (type, size) -> size to manager.getAppWidgetIds(ComponentName(app, type)) }.filter { it.second.isNotEmpty() }
         if (placed.isEmpty()) return
         val ledger = runCatching { RuleLedgerPreferences(app).load() }.getOrNull()
-        val events = runCatching {
-            val config = com.tequila.tumcalendarcontrol.sync.PrivateSyncConfigurationStore(app).load()
-            ScheduleWidgetModel.eventsFrom(ledger?.mappings.orEmpty().boundTo(config))
-        }.getOrDefault(emptyList())
+        val schedule = ConfirmedSchedule.read(app)
+        val events = schedule.events
         val manual = ledger?.manualEvents.orEmpty()
         val preferences = WidgetPreferences(app)
         val settings = preferences.load()
@@ -100,7 +97,7 @@ object ScheduleWidgets {
             ids.forEach { id ->
                 // Jedes platzierte Widget mit eigenen Einstellungen (neue: Standard, klein/Countdown quadratisch).
                 val own = preferences.load(id, size)
-                fun frame(width: Int, height: Int) = WidgetFrame(events, events.isNotEmpty(), own, now, zone, width, height, manual, shortNames)
+                fun frame(width: Int, height: Int) = WidgetFrame(events, events.isNotEmpty(), own, now, zone, width, height, manual, shortNames, schedule.needsReview)
                 manager.updateAppWidget(id, viewsFor(app, size, manager.getAppWidgetOptions(id), ::frame))
             }
         }

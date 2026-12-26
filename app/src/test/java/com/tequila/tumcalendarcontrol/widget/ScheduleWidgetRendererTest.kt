@@ -70,6 +70,18 @@ class ScheduleWidgetRendererTest {
     private fun View.rowCount(): Int = findViewById<ViewGroup>(R.id.widget_rows).childCount
 
     /** 5×2 mit Systemrändern (≈143 dp hoch): nur so viele Tageszeilen, wie mit 22 dp passen; Rest im Kopf gezählt. */
+    @Test fun unresolvedEventsShowReviewInsteadOfAnUnreliableTime() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        for (size in listOf(WidgetSize.SMALL, WidgetSize.MEDIUM, WidgetSize.LARGE, WidgetSize.GRID, WidgetSize.TOMORROW)) {
+            for (width in listOf(175, 340)) {
+                val frame = WidgetFrame(emptyList(), false, WidgetSettings(), now, zone, width, 220, needsReview = true)
+                val view = ScheduleWidgetRenderer.render(activity, size, frame).apply(activity, FrameLayout(activity))
+                assertEquals("待核实", view.text(R.id.widget_empty))
+                assertTrue(view.visible(R.id.widget_empty))
+            }
+        }
+    }
+
     @Test fun `niedrige Woche ohne überlappende Zeilen`() {
         val low = render(WidgetSize.LARGE, 320, 143)
         assertEquals(3, low.rowCount())

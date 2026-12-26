@@ -1045,4 +1045,6 @@
     <string name="msg_1043" formatted="false">"Termin gespeichert. Erinnerung und lokaler Prüfpunkt ungeprüft. Angehalten."</string>
     <string name="msg_1044" formatted="false">"Erinnerungen unverändert"</string>
     <string name="msg_1045" formatted="false">"Grüne Termine · {0} Min. vorher"</string>
+    <string name="msg_1046" formatted="false">"Prüfen"</string>
+    <string name="msg_1047" formatted="false">"Es gilt die zuletzt bestätigte Ausgabe. Termine mit ungeklärtem Stand bleiben ausgeblendet und erhalten keinen Live-Hinweis."</string>
 </resources>

@@ -7,7 +7,7 @@
  */
 package com.tequila.tumcalendarcontrol.ui
 
-import com.tequila.tumcalendarcontrol.sync.boundTo
+import com.tequila.tumcalendarcontrol.widget.ConfirmedSchedule
 import com.tequila.tumcalendarcontrol.i18n.message
 import com.tequila.tumcalendarcontrol.domain.TumEventStatus
 
@@ -106,7 +106,7 @@ internal fun CourseEditScreen(state: CalendarControlState) {
     val shortNames = remember(context) { CourseShortNames(context) }
     // Eigener Kurzname, sonst der eines geschriebenen Termins gleichen Titels (TUM: je Woche eigene UIDs).
     var shortName by rememberSaveable(course.id) {
-        val written = runCatching { com.tequila.tumcalendarcontrol.widget.ScheduleWidgetModel.eventsFrom(state.ruleLedger.mappings.boundTo(state.privateSyncConfiguration)) }.getOrDefault(emptyList())
+        val written = ConfirmedSchedule.read(context) { state.privateSyncConfiguration }.events
         mutableStateOf(CourseShortNames.resolve(shortNames.load(), written)[course.id] ?: shortNames.get(course.id))
     }
     val sourceStart = course.startsAt?.atZone(java.time.ZoneId.of("Europe/Berlin"))

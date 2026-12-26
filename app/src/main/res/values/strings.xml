@@ -1045,4 +1045,6 @@
     <string name="msg_1043" formatted="false">"Event saved. Reminder and local checkpoint unverified. Stopped."</string>
     <string name="msg_1044" formatted="false">"No reminder changes"</string>
     <string name="msg_1045" formatted="false">"Green classes · {0} min before"</string>
+    <string name="msg_1046" formatted="false">"Check required"</string>
+    <string name="msg_1047" formatted="false">"The last confirmed write determines the time. Events with unresolved versions are hidden and get no live alert."</string>
 </resources>

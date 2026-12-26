@@ -51,13 +51,8 @@ object ScheduleWidgetModel {
      * Geschriebene Termine aus den Zuordnungen: je Identität einmal (lokal und Google zählen nicht doppelt),
      * nur mit gespeichertem Inhalt. Identität bleibt UID + Originalinstanz, nie Titel.
      */
-    fun eventsFrom(mappings: List<StoredEventMapping>): List<WidgetEvent> = mappings
-        .mapNotNull { mapping -> mapping.writtenEvent?.let { mapping to it } }
-        .distinctBy { (mapping, _) -> mapping.identity }
-        .map { (mapping, event) ->
-            WidgetEvent("${mapping.identity.sourceUid}|${mapping.identity.instanceKey}", mapping.identity.sourceUid, event.title, event.startsAt, event.endsAt, event.attendanceState, event.location)
-        }
-        .sortedWith(compareBy(WidgetEvent::startsAt, WidgetEvent::key))
+    fun eventsFrom(mappings: List<StoredEventMapping>): List<WidgetEvent> =
+        ConfirmedSchedule.resolve(mappings).events
 
     /** Einstellungen anwenden: Grau/Blau ausblenden. */
     fun visible(events: List<WidgetEvent>, settings: WidgetSettings): List<WidgetEvent> = events.filterNot {

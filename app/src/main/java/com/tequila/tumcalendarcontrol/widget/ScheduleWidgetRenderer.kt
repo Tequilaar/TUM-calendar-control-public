@@ -46,6 +46,7 @@ data class WidgetFrame(
     val manualEvents: List<ManualScheduleItem> = emptyList(),
     /** Kurznamen je Quell-UID für das Widget „Woche“ (CourseShortNames); fehlt einer, gilt der volle Titel. */
     val shortNames: Map<String, String> = emptyMap(),
+    val needsReview: Boolean = false,
 )
 
 object ScheduleWidgetRenderer {
@@ -68,6 +69,12 @@ object ScheduleWidgetRenderer {
             WidgetSize.GRID -> GridWidgetRenderer.render(context, inner)
             WidgetSize.TOMORROW -> TomorrowWidgetRenderer.render(context, inner)
             else -> renderCourse(context, size, inner)
+        }
+        // Sichere Termine bleiben sichtbar. Ein leerer Zeitraum darf keinen ungeklärten Bestand verdecken.
+        if (inner.needsReview && size != WidgetSize.CHECK && size != WidgetSize.COUNTDOWN) {
+            val hint = WidgetTexts(context)(message(1046))
+            views.setTextViewText(R.id.widget_empty, hint)
+            views.setTextViewText(if (views.layoutId == R.layout.widget_small) R.id.widget_status else R.id.widget_header_side, hint)
         }
         // Rand in Pixeln; in Bildschirm-dp gemessene Ränder (Systemkarten) vorab durch die Vergrößerung des Startbildschirms teilen.
         val density = context.resources.displayMetrics.density / (if (geometry.screenUnits) SystemWidgetLook.launcherScale(context) else 1f)

@@ -9,7 +9,7 @@
  */
 package com.tequila.tumcalendarcontrol.ui
 
-import com.tequila.tumcalendarcontrol.sync.boundTo
+import com.tequila.tumcalendarcontrol.widget.ConfirmedSchedule
 import com.tequila.tumcalendarcontrol.i18n.message
 
 import android.widget.FrameLayout
@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.tequila.tumcalendarcontrol.domain.AttendanceState
-import com.tequila.tumcalendarcontrol.sync.RuleLedgerPreferences
 import com.tequila.tumcalendarcontrol.ui.design.DesignCheck
 import com.tequila.tumcalendarcontrol.ui.design.DesignChips
 import com.tequila.tumcalendarcontrol.ui.design.DesignPage
@@ -117,10 +116,13 @@ fun WidgetSettingsScreen(state: CalendarControlState) {
     var pinFeedback by remember { mutableStateOf<String?>(null) }
     val size = current?.size ?: WidgetSize.valueOf(defaultPreview)
     // Eigene geschriebene Termine, sonst synthetische Beispiele (dann mit Hinweis); beides nur zur Vorschau.
-    val written = remember(context, state.privateSyncConfiguration, state.ruleLedger.mappings) { runCatching { ScheduleWidgetModel.eventsFrom(RuleLedgerPreferences(context).load().mappings.boundTo(state.privateSyncConfiguration)) }.getOrDefault(emptyList()) }
+    val schedule = remember(context, state.privateSyncConfiguration, state.ruleLedger.mappings, state.outputWorkflow.pending) {
+        ConfirmedSchedule.read(context) { state.privateSyncConfiguration }
+    }
+    val written = schedule.events
     val clock = LocalWidgetPreviewClock.current
     val now = remember(clock) { clock.now() }
-    val events = written.ifEmpty { sampleEvents(now) }
+    val events = if (schedule.needsReview) written else written.ifEmpty { sampleEvents(now) }
     // Countdown: eigene Prüfungen/Fristen, sonst Beispiele (mit demselben Hinweis).
     val manual = state.ruleLedger.manualEvents
     val hasCountdownData = manual.any { it.kind != ManualEventKind.NORMAL }
@@ -166,9 +168,12 @@ fun WidgetSettingsScreen(state: CalendarControlState) {
         val width = current?.widthDp ?: previewWidth(size)
         val height = current?.heightDp ?: previewHeight(size)
         // Kurznamen auch über Wochen gleichen Titels (TUM vergibt je Woche eigene UIDs).
+        if (schedule.needsReview && size != WidgetSize.COUNTDOWN && size != WidgetSize.CHECK) {
+            DesignText(tr(message(1047)), 12, TextInset.testTag("widget-review"), muted = true)
+        }
         val resolvedShortNames = CourseShortNames.resolve(shortNames, written.ifEmpty { events })
-        WidgetPreview(size, WidgetFrame(events, true, settings, now, clock.zone(), width, height, countdownItems, resolvedShortNames))
-        if (if (size == WidgetSize.COUNTDOWN) !hasCountdownData else written.isEmpty()) DesignText(tr(message(836)), 11, TextInset, muted = true)
+        WidgetPreview(size, WidgetFrame(events, events.isNotEmpty(), settings, now, clock.zone(), width, height, countdownItems, resolvedShortNames, schedule.needsReview))
+        if (if (size == WidgetSize.COUNTDOWN) !hasCountdownData else written.isEmpty() && !schedule.needsReview) DesignText(tr(message(836)), 11, TextInset, muted = true)
 
         if (showCourse) {
             DesignSection(tr(message(814)), TextInset)
