@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.tequila.tumcalendarcontrol.sync.PrivateSyncConfigurationStore
 import com.tequila.tumcalendarcontrol.sync.RuleLedgerPreferences
+import com.tequila.tumcalendarcontrol.sync.IcalReadOnlyImportResult
 import com.tequila.tumcalendarcontrol.sync.ReadOnlyIcalImportService
 import com.tequila.tumcalendarcontrol.sync.SourceReadCoordinator
 import com.tequila.tumcalendarcontrol.sync.PlatformManagedSyncRunner
@@ -253,7 +254,12 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
             Log.i(SourceReadLogTag, "stage=${completion.stage} token=$requestToken elapsedMs=${completion.elapsedMillis}")
             mainHandler.post {
                 if (session.state === state && requestToken == state.sourceReadToken) {
-                    state.resolveSourcePreview(requestToken, completion.result)
+                    // Eine Antwort für eine inzwischen gewechselte Quelle oder Zeitspanne ist kein Bindungsnachweis.
+                    val current = state.privateSyncConfiguration
+                    val result = if (current.tumSubscriptionUrl == privateUrl && current.sourceOutputWindow == window) {
+                        completion.result
+                    } else IcalReadOnlyImportResult.Failure(message(1028))
+                    state.resolveSourcePreview(requestToken, result)
                 }
             }
             sourceReadCoordinator.close()
@@ -405,6 +411,9 @@ internal fun CalendarControlSurface(state: CalendarControlState) {
         androidx.compose.runtime.CompositionLocalProvider(LocalCourseTypeNames provides CourseTypeNames(state.courseTypeNames) { key, value ->
             if (value == null) state.courseTypeNames = state.courseTypeNames - key
             else if (validCourseTypeName(value)) state.courseTypeNames = state.courseTypeNames + (key to value.trim())
-        }) { CalendarControlChrome(state) }
+        }) {
+            CalendarControlChrome(state)
+            IdentityReviewDialog(state)
+        }
     }
 }

@@ -40,4 +40,14 @@ class SourceCheckFingerprintTest {
     )
 
     private fun second() = occurrence().copy(sourceUid = "synthetic-uid-b", instanceKey = "2026-10-02T08:00:00Z")
+
+    @Test fun changingOnlyTheKeyDoesNotNotifyButMovingTheEventDoes() {
+        val fresh = IcalFixtures.read(IcalFixtures.single).occurrences.single()
+        val legacy = fresh.copy(instanceKey = fresh.startsAt.toString(), kind = SourceInstanceKind.LEGACY)
+        val alias = legacy.copy(kind = SourceInstanceKind.SINGLE)
+        fun digest(item: SourceCalendarOccurrence) = SourceCheckFingerprint.from(listOf(item))
+        assertEquals(digest(legacy), digest(fresh))
+        assertEquals(digest(legacy), digest(alias))
+        assertNotEquals(digest(legacy), digest(alias.copy(startsAt = alias.startsAt.plusSeconds(60))))
+    }
 }

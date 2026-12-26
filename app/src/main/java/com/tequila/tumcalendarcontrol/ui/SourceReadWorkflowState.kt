@@ -17,6 +17,11 @@ import com.tequila.tumcalendarcontrol.sync.SourceCourseGroupKey
 import java.time.Clock
 import com.tequila.tumcalendarcontrol.sync.RuleEditCommand
 import com.tequila.tumcalendarcontrol.sync.RuleLedger
+import com.tequila.tumcalendarcontrol.sync.IdentityReviewRequired
+import com.tequila.tumcalendarcontrol.sync.IdentityTransition
+import com.tequila.tumcalendarcontrol.sync.LegacyIdentityMigration
+import com.tequila.tumcalendarcontrol.sync.PrivateSyncConfiguration
+import com.tequila.tumcalendarcontrol.sync.SourceCourseCatalog
 import com.tequila.tumcalendarcontrol.sync.RuleLedgerEditor
 import com.tequila.tumcalendarcontrol.sync.SyncRule
 import com.tequila.tumcalendarcontrol.sync.SourceChangeSummary
@@ -39,6 +44,7 @@ internal sealed interface SourceReadRequest {
 /** Nach Lesung nur Laufzeitdaten zurückgeben; Aufrufer projiziert sie in die Kursanzeige. */
 internal sealed interface SourceReadResolution {
     data object Ignored : SourceReadResolution
+    data object Review : SourceReadResolution
     data class Success(val preview: IcalReadOnlyPreview) : SourceReadResolution
     data class Failure(val message: String) : SourceReadResolution
 }
@@ -55,6 +61,12 @@ internal sealed interface SourceAttendanceRuleResult {
     ) : SourceAttendanceRuleResult
 }
 
+/** Flüchtiger Plan. Kein neuer Slot, bis der unveränderte Vorschlag ausdrücklich bestätigt ist. */
+internal class IdentityReadReview(
+    val transition: IdentityTransition, val preview: IcalReadOnlyPreview, val original: SavedSourceSnapshots,
+    val selection: Set<SourceOccurrenceIdentity>, val ledger: RuleLedger, val config: PrivateSyncConfiguration,
+)
+
 internal class SourceReadWorkflowState(
     initialSnapshots: SavedSourceSnapshots = SavedSourceSnapshots(),
     private val clock: Clock = Clock.system(AttendanceHistory.zone),
@@ -65,6 +77,10 @@ internal class SourceReadWorkflowState(
             if (snapshots.active == null && snapshots.previous != null) snapshots.select(SourceSnapshotSlot.PREVIOUS) else snapshots
         },
     )
+    var identityReview by mutableStateOf<IdentityReadReview?>(null)
+        private set
+    var identityBlocked by mutableStateOf(false)
+        private set
     var readRequested by mutableStateOf(false)
         private set
     var readInProgress by mutableStateOf(false)
@@ -150,6 +166,7 @@ internal class SourceReadWorkflowState(
 
     /** Nach Konfigurationsprüfung neue Anfrage ohne zusätzliche Katalogbestätigung erzeugen. */
     fun beginRead(): SourceReadRequest.Requested {
+        identityReview = null
         previewError = null
         readToken += 1
         readInProgress = true
@@ -157,25 +174,69 @@ internal class SourceReadWorkflowState(
         return SourceReadRequest.Requested(readToken)
     }
 
-    fun resolveRead(token: Long, result: IcalReadOnlyImportResult): SourceReadResolution {
+    fun resolveRead(
+        token: Long, result: IcalReadOnlyImportResult, ledger: RuleLedger = RuleLedger(),
+        config: PrivateSyncConfiguration = PrivateSyncConfiguration(),
+    ): SourceReadResolution {
         if (token != readToken || !readInProgress) return SourceReadResolution.Ignored
         readRequested = false
         readInProgress = false
-        return when (result) {
-            is IcalReadOnlyImportResult.Success -> {
-                snapshots = snapshots.storeFresh(SavedSourceSnapshot.from(result.preview, clock.instant()))
-                freshReadCompletedInThisRun = true
-                bindActiveSnapshot()
-                browserQuery = ""
-                browserFilter = SourceCourseFilter.ALL
-                previewError = null
-                SourceReadResolution.Success(result.preview)
-            }
-            is IcalReadOnlyImportResult.Failure -> {
-                previewError = result.message
-                SourceReadResolution.Failure(result.message)
-            }
+        if (result is IcalReadOnlyImportResult.Failure) {
+            if (result.conflictingIdentities) identityBlocked = true
+            return reject(result.message)
         }
+        val fresh = (result as IcalReadOnlyImportResult.Success).preview
+        val before = listOfNotNull(snapshots.latest, snapshots.previous).flatMap { it.occurrences }
+        val transition = try {
+            LegacyIdentityMigration.plan(fresh.occurrences, before, snapshots.singleAliases, ledger, selectedOccurrences)
+        } catch (_: IdentityReviewRequired) {
+            identityBlocked = true
+            return reject(message(1018))
+        }
+        val plan = IdentityReadReview(transition, fresh, snapshots, selectedOccurrences, ledger, config)
+        if (transition.proposals.isNotEmpty()) {
+            identityReview = plan
+            return SourceReadResolution.Review
+        }
+        return accept(plan)
+    }
+
+    /** Abbruch, Doppelklick oder eine geänderte Auswahl dürfen keinen anderen Stand übernehmen. */
+    fun resolveIdentity(
+        plan: IdentityReadReview, approved: Boolean, ledger: RuleLedger, config: PrivateSyncConfiguration,
+    ): SourceReadResolution {
+        if (identityReview !== plan) return SourceReadResolution.Ignored
+        identityReview = null
+        if (!approved) return reject(message(1023))
+        if (plan.original != snapshots || plan.selection != selectedOccurrences || plan.ledger != ledger || plan.config != config) {
+            return reject(message(1028))
+        }
+        return accept(plan)
+    }
+
+    private fun reject(note: String): SourceReadResolution.Failure {
+        previewError = note
+        return SourceReadResolution.Failure(note)
+    }
+
+    private fun accept(plan: IdentityReadReview): SourceReadResolution {
+        val transition = plan.transition
+        val rows = transition.occurrences
+        val fresh = if (rows == plan.preview.occurrences) plan.preview else plan.preview.copy(
+            occurrences = rows, courses = SourceCourseCatalog.from(rows),
+        )
+        val next = snapshots.storeFresh(SavedSourceSnapshot.from(fresh, clock.instant()))
+        val previous = next.previous?.let {
+            it.copy(occurrences = LegacyIdentityMigration.applyConfirmed(it.occurrences, transition.aliases))
+        }
+        snapshots = next.copy(previous = previous, singleAliases = transition.aliases)
+        identityBlocked = false
+        freshReadCompletedInThisRun = true
+        bindActiveSnapshot()
+        browserQuery = ""
+        browserFilter = SourceCourseFilter.ALL
+        previewError = null
+        return SourceReadResolution.Success(fresh)
     }
 
     /** Nur zwischen zwei gespeicherten erfolgreichen Versionen wechseln; weder Quelle lesen noch schreiben. */

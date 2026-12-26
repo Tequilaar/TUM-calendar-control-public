@@ -31,6 +31,7 @@ class LegacyTargetReviewTest {
         var badOwner = false
         var wrongReadback = false
         var interrupted = false
+        var allowFresh = false
         var visits = 0
         var checkpoints = 0
         var writes = 0
@@ -72,10 +73,12 @@ class LegacyTargetReviewTest {
                 if (wrongReadback) null else records[calendar.target]
             override fun create(calendar: OwnedCalendarRef, event: DesiredCalendarEvent): String {
                 creates++
-                error("unexpected new event")
+                check(allowFresh && event.identity.instanceKey == SINGLE_KEY && calendar.target !in records)
+                records[calendar.target] = event
+                return calendar.calendarId + "-row"
             }
             override fun update(calendar: OwnedCalendarRef, eventId: String, event: DesiredCalendarEvent) {
-                check(event.identity == key && eventId == calendar.calendarId + "-row")
+                check(event.identity == records.getValue(calendar.target).identity && eventId == calendar.calendarId + "-row")
                 records[calendar.target] = event.copy(legacySingle = false)
                 writes++
             }
@@ -142,6 +145,8 @@ class LegacyTargetReviewTest {
         val alter: List<Fixture.() -> Unit> = listOf(
             { badOwner = true }, { inaccessible = local }, { records.remove(local) },
             { saved = saved.map { it.copy(targetEventId = "other") } },
+            { saved = saved.map { it.copy(calendarId = "former") } +
+                StoredEventMapping(local, ManagedEventIdentity("different", "other"), "another", "fp", "a") },
             { inventory = { it + (key.copy(instanceKey = SINGLE_KEY).opaqueKey() to listOf(ManagedEventSnapshot("new", null))) } },
             { inventory = { it.mapValues { (_, rows) -> rows + rows } } },
             { inventory = { it + ("unlinked" to listOf(ManagedEventSnapshot("orphan", null))) } },
@@ -201,6 +206,27 @@ class LegacyTargetReviewTest {
             assertEquals(2, f.writes)
             assertNull(f.pending)
         }
+    }
+
+    @Test fun parserToBothTargetsCreatesOnceUpdatesOnceThenKeeps() {
+        val f = Fixture(setOf(local, google))
+        f.records.clear()
+        f.saved = emptyList()
+        f.allowFresh = true
+        val first = IcalFixtures.read(IcalFixtures.single).occurrences.single()
+        val changed = first.copy(startsAt = moved.startsAt, endsAt = moved.endsAt)
+        fun write(item: SourceCalendarOccurrence): ManagedSyncResult {
+            val event = SyncCandidateFactory().build(listOf(item), setOf(first.identity), emptyList(), emptyList()).single()
+            return f.run(f.preview(event))
+        }
+        assertEquals(2, write(first).createdCount)
+        val ids = f.saved.map { it.targetEventId }
+        assertEquals(2, write(changed).updatedCount)
+        val again = write(changed)
+        assertTrue(again.targetResults.all { it.changes.single().type == SyncChangeType.KEEP })
+        assertEquals(2, f.creates)
+        assertEquals(2, f.writes)
+        assertEquals(ids, f.saved.map { it.targetEventId })
     }
 
     @Test fun stoppedReviewDoesNotPrepareAnyTarget() {

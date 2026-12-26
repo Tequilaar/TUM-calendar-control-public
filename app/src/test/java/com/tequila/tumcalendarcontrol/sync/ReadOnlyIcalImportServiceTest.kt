@@ -76,7 +76,7 @@ class ReadOnlyIcalImportServiceTest {
         val service = ReadOnlyIcalImportService(
             fetcher = HttpsIcalSourceFetcher(transport = FakeTransport { IcalHttpResponse(200, data.toByteArray()) }),
         )
-        assertEquals(IcalReadOnlyImportResult.Failure("来源记录冲突或例外信息不完整，已保留原版本。请核对来源后重新读取。"),
+        assertEquals(IcalReadOnlyImportResult.Failure("来源记录冲突或例外信息不完整，已保留原版本。请核对来源后重新读取。", conflictingIdentities = true),
             service.preview("https://synthetic.example.test/calendar"))
     }
 

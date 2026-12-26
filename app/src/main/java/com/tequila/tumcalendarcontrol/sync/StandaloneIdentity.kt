@@ -1,8 +1,8 @@
 /*
  * Aufgabe: Unveränderliche Quellschlüssel und Marker von Einzelterminen unterscheiden.
  * Ein-/Ausgabe: Gewählte Termine und markiertes Zielinventar -> eindeutige Identität oder Sperre.
- * Nebenwirkungen: Keine.
- * Nicht zuständig: Quellabgleich, Kalenderzugriff, Inhaltsvergleich oder Speicherung.
+ * Nebenwirkungen: Die Nachprüfung liest den bestätigten Zieltermin und dessen Marker über das Gateway.
+ * Nicht zuständig: Quellabgleich, Ausgabe, Bereinigung oder Speicherung.
  */
 package com.tequila.tumcalendarcontrol.sync
 
@@ -26,6 +26,10 @@ internal object StandaloneIdentity {
         val singles = desired.filter { it.legacySingle || it.identity.instanceKey == SINGLE_KEY }
         if (singles.isEmpty()) return
         if (snapshot == null) throw IdentityReviewRequired()
+        val singleUids = singles.mapTo(mutableSetOf()) { it.identity.sourceUid }
+        if (singleUids.size != singles.size || mappings.any {
+                it.target == calendar.target && it.identity.sourceUid in singleUids && !it.belongsTo(calendar)
+            }) throw IdentityReviewRequired()
         val known = mappings.filter { it.belongsTo(calendar) }
         val byUid = known.groupBy { it.identity.sourceUid }
         val byKey = known.associateBy { it.identity.opaqueKey() }

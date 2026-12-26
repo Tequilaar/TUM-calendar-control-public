@@ -26,7 +26,7 @@ data class IcalReadOnlyPreview(
 
 sealed interface IcalReadOnlyImportResult {
     data class Success(val preview: IcalReadOnlyPreview) : IcalReadOnlyImportResult
-    data class Failure(val message: String) : IcalReadOnlyImportResult
+    data class Failure(val message: String, val conflictingIdentities: Boolean = false) : IcalReadOnlyImportResult
 }
 
 class ReadOnlyIcalImportService(
@@ -51,7 +51,8 @@ class ReadOnlyIcalImportService(
                 windowEnd = bounds.second,
             )
         }.getOrElse { error ->
-            return IcalReadOnlyImportResult.Failure(message(if (error is IcalSourceConflict) 1010 else 119))
+            return if (error is IcalSourceConflict) IcalReadOnlyImportResult.Failure(message(1010), conflictingIdentities = true)
+            else IcalReadOnlyImportResult.Failure(message(119))
         }
         val occurrences = parsed.occurrences
         val eligible = occurrences.filter(SourceCalendarOccurrence::isEligible)

@@ -1,8 +1,8 @@
 /*
  * Aufgabe: Kalenderauswirkungen vor Ausgabe anzeigen, Bestätigung einholen und letztes Ergebnis zeigen.
- * Ein-/Ausgabe: Interne Vorschauzusammenfassung -> ausdrückliche Ausgabebestätigung (schwebende Hauptaktion).
+ * Ein-/Ausgabe: Schätzung oder geprüfte Alteinträge -> getrennte Prüfung und Ausgabebestätigung.
  * Nebenwirkungen: Keine externen Aktionen; Ausgabe, Autorisierung und Berechtigung nur über bestehende Zustandsaufrufe.
- * Nicht zuständig: iCal-Lesen, OAuth-Details, Calendar-Provider-Aufrufe oder echte Termininhalte.
+ * Nicht zuständig: iCal-Lesen, OAuth-Details, Calendar-Provider-Aufrufe oder Speicherung von Termininhalten.
  */
 package com.tequila.tumcalendarcontrol.ui
 
@@ -17,6 +17,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tequila.tumcalendarcontrol.sync.OutputTarget
 import com.tequila.tumcalendarcontrol.sync.needsIdentityReview
+import com.tequila.tumcalendarcontrol.sync.DesiredCalendarEvent
+import com.tequila.tumcalendarcontrol.sync.ManagedEventIdentity
+import com.tequila.tumcalendarcontrol.sync.SyncChange
+import com.tequila.tumcalendarcontrol.sync.AttendanceHistory
+import java.time.format.DateTimeFormatter
 import com.tequila.tumcalendarcontrol.sync.StorageStatus
 import com.tequila.tumcalendarcontrol.sync.SyncChangeType
 import com.tequila.tumcalendarcontrol.ui.design.DesignActionPage
@@ -43,7 +48,9 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
     if (preview == null) {
         DesignPage(contentTag = "write-content") {
             val conflicts = state.sourceWorkflow.selectedConflicts(state.ruleLedger)
-            if (conflicts.isEmpty()) {
+            if (state.sourceWorkflow.identityBlocked) {
+                DesignNote(tr(message(1010)), tr(message(1018)), error = true)
+            } else if (conflicts.isEmpty()) {
                 DesignNote(tr(message(411)), tr(message(412)))
             } else {
                 DesignNote(tr(message(1007)), tr(message(1008)), error = true)
@@ -122,6 +129,7 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
         }
         // Je Zielkalender getrennt: neu, prüfen/aktualisieren, Bereitschaft.
         DesignSection(tr(message(720)), TextInset)
+        val desired = androidx.compose.runtime.remember(preview.candidates) { preview.candidates.associateBy { it.identity } }
         preview.targetChanges.toSortedMap(compareBy(OutputTarget::name)).forEach { (target, changes) ->
             DesignFrostCard(Modifier.testTag("write-target-card-${target.name}")) {
                 DesignText(tr(target.outputLabel()), 17, serif = true)
@@ -137,6 +145,7 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
                     if (!running && verified.isNotEmpty()) {
                         DesignText(tr(message(1015, verified.size, verified.count { it.restoreMapping })), 13,
                             Modifier.testTag("legacy-review-confirmed"))
+                        LegacyChanges(changes, desired)
                     }
                     DesignMetrics(
                         tr(message(721)) to changes.count { it.type == SyncChangeType.CREATE }.toString(),
@@ -183,5 +192,23 @@ private fun LastResultCard(state: CalendarControlState) {
         DesignSection(tr(message(427)))
         DesignText(tr(summary.detailSummary?.let(::restoreOwnedMessage) ?: message(428, summary.createdCount, summary.updatedCount, summary.removedCount)), 13)
         summary.failureSummary?.let { DesignText(tr(restoreOwnedMessage(it)), 12, color = LocalDesignColors.current.danger) }
+    }
+}
+
+/** Nur geprüfte Einträge anzeigen, ohne technische Schlüssel, Marker oder Kalender-IDs. */
+@Composable
+private fun LegacyChanges(changes: List<SyncChange>, desired: Map<ManagedEventIdentity, DesiredCalendarEvent>) {
+    val clock = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm XXX").withZone(AttendanceHistory.zone)
+    changes.forEach { change ->
+        val proof = change.legacyReview ?: return@forEach
+        val before = proof.content
+        val after = desired.getValue(change.identity)
+        DesignLine()
+        DesignText(tr(message(147, change.type.label, after.title)), 14)
+        if (before.title != after.title) DesignText(before.title, 13, muted = true)
+        val oldTime = clock.format(before.startsAt) + " – " + clock.format(before.endsAt)
+        val newTime = clock.format(after.startsAt) + " – " + clock.format(after.endsAt)
+        DesignText(tr(message(1021, oldTime, newTime)), 12, Modifier.testTag("legacy-review-times"), muted = true)
+        if (proof.restoreMapping) DesignText(tr(message(1029)), 12)
     }
 }

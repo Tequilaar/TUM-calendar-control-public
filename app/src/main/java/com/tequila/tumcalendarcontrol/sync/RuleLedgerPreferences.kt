@@ -1,7 +1,7 @@
 /*
  * Aufgabe: Regelbestand mit gesperrten Fehlerzuständen und versionssicherem Schreiben verwalten.
  * Ein-/Ausgabe: private Präferenzen und fachliche Änderungen -> geprüfter Bestand oder Fehler.
- * Nebenwirkungen: synchronisierte lokale Commits, Sicherung vor v1-Konvertierung.
+ * Nebenwirkungen: synchronisierte lokale Commits und Rückfallkopien vor v1- bzw. v3-Umstellung.
  * Nicht zuständig: Gerätedaten exportieren, Kalenderzugriff oder automatische Wiederherstellung.
  */
 package com.tequila.tumcalendarcontrol.sync

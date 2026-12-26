@@ -1017,4 +1017,16 @@
     <string name="msg_1015" formatted="false">"{0} bisherige Termine geprüft, davon {1} Zuordnungen wiederherzustellen. Termin-IDs und Markierungen bleiben erhalten."</string>
     <string name="msg_1016" formatted="false">"Nur geprüft. Bitte die Unterschiede prüfen und die Ausgabe bestätigen."</string>
     <string name="msg_1017" formatted="false">"Bisherige Kalendereinträge werden geprüft…"</string>
+    <string name="msg_1018" formatted="false">"Prüfung erforderlich. Bisherige Schlüssel widersprechen sich oder die alte Momentaufnahme fehlt. Version und Auswahl bleiben erhalten. Vor der Ausgabe Quelle und gespeicherte Daten prüfen."</string>
+    <string name="msg_1019" formatted="false">"{0} bisherige Termine prüfen"</string>
+    <string name="msg_1020" formatted="false">"Die alte Version unterschied Einzeltermine und Serien nicht. Nur bestätigen, wenn jedes Paar denselben Termin bezeichnet. Schlüssel, Regeln und gültige Auswahl bleiben lokal erhalten. Kalenderänderungen separat bestätigen."</string>
+    <string name="msg_1021" formatted="false">"{0} → {1} (Berliner Zeit)"</string>
+    <string name="msg_1022" formatted="false">"Schlüssel behalten"</string>
+    <string name="msg_1023" formatted="false">"Prüfung abgebrochen. Version und Auswahl bleiben erhalten."</string>
+    <string name="msg_1024" formatted="false">"Zur Ausgabe ausgewählt"</string>
+    <string name="msg_1025" formatted="false">"Eigene Teilnahmeregel"</string>
+    <string name="msg_1026" formatted="false">"Bisherige Zuordnung in {0}"</string>
+    <string name="msg_1027" formatted="false">"Die Sicherung verwendet einen abweichenden Instanzschlüssel. Die Regeln bleiben unverändert."</string>
+    <string name="msg_1028" formatted="false">"Auswahl oder Daten haben sich geändert. Quelle zur Prüfung erneut lesen."</string>
+    <string name="msg_1029" formatted="false">"Zuordnung wiederherstellen"</string>
 </resources>

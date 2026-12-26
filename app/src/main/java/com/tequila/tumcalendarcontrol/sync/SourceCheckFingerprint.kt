@@ -14,7 +14,10 @@ object SourceCheckFingerprint {
     /** Felder nur für aktuelle Speicherberechnung; finalen Hash mit Keystore verschlüsseln, niemals Klartexttermine speichern. */
     fun from(occurrences: List<SourceCalendarOccurrence>): String {
         val canonical = occurrences.sortedWith(compareBy(SourceCalendarOccurrence::sourceUid, SourceCalendarOccurrence::instanceKey)).joinToString("\n") {
-            listOf(it.sourceUid, it.instanceKey, it.title, it.location, it.startsAt, it.endsAt, it.isCancelled)
+            // Nur im bisherigen Inhaltsdigest den Zeitwert beibehalten, damit ein Schlüsselwechsel
+            // ohne fachliche Änderung keine Meldung auslöst. Kein Identitätsabgleich über diese Spalte.
+            val originalField = if (it.kind == SourceInstanceKind.SINGLE) it.startsAt.toString() else it.instanceKey
+            listOf(it.sourceUid, originalField, it.title, it.location, it.startsAt, it.endsAt, it.isCancelled)
                 .joinToString("|") { field -> "${(field.toString().length)}:${(field)}" }
         }
         return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

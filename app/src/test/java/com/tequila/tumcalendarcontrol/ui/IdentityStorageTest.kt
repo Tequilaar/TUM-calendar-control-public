@@ -62,7 +62,7 @@ class IdentityStorageTest {
         val valid = SourceSnapshotCodec.encode(typed)
         val unknown = valid.replace("|SINGLE", "|FUTURE")
         assertEquals(StorageStatus.UNSUPPORTED, SourceSnapshotCodec.read(unknown).status)
-        for (invalid in listOf(unknown, valid.replace("|SINGLE", "|SERIES"),
+        for (invalid in listOf(unknown, valid.replace("|SINGLE", "|SERIES"), valid.replace("|SINGLE", "|LEGACY"),
             valid.lines().filterNot { "|alias|" in it }.joinToString("\n"),
             valid.replace("v2|latest", "v1|latest"), valid + "\n" + valid.lines()[1])) {
             snapshots.edit().putString(sourceKey, invalid).commit()

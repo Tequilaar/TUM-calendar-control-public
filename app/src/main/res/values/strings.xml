@@ -1017,4 +1017,16 @@
     <string name="msg_1015" formatted="false">"{0} previous events verified, including {1} mappings to restore. Existing event IDs and markers will be kept."</string>
     <string name="msg_1016" formatted="false">"Read-only check complete. Review the differences and confirm before writing."</string>
     <string name="msg_1017" formatted="false">"Checking existing calendar entries…"</string>
+    <string name="msg_1018" formatted="false">"Review needed. Previous keys disagree or the previous snapshot is missing. The last version and selection were kept. Check the source and saved records before writing."</string>
+    <string name="msg_1019" formatted="false">"Review {0} old entries"</string>
+    <string name="msg_1020" formatted="false">"The old version did not distinguish individual events from series. Confirm only if each pair is the same event. This keeps previous keys, rules and eligible selections locally. Calendar changes require separate confirmation."</string>
+    <string name="msg_1021" formatted="false">"{0} → {1} (Berlin time)"</string>
+    <string name="msg_1022" formatted="false">"Keep old keys"</string>
+    <string name="msg_1023" formatted="false">"Review cancelled. Previous version and selection kept."</string>
+    <string name="msg_1024" formatted="false">"Selected for output"</string>
+    <string name="msg_1025" formatted="false">"Individual attendance rule"</string>
+    <string name="msg_1026" formatted="false">"Previous mapping in {0}"</string>
+    <string name="msg_1027" formatted="false">"The backup uses a different occurrence key. The current rules are unchanged."</string>
+    <string name="msg_1028" formatted="false">"The selection or saved data changed. Read the source again to review the latest records."</string>
+    <string name="msg_1029" formatted="false">"Restore mapping"</string>
 </resources>

@@ -52,6 +52,13 @@ fun CalendarControlState.confirmRuleBackupImport() {
     val nextLedger = ruleLedger.copy(rules = backup.rules, manualEvents = backup.manualEvents, groupRules = backup.groupRules)
     // Beide gespeicherten Versionen prüfen, selbst wenn gerade der ältere Stand angezeigt wird.
     val known = listOfNotNull(savedSourceSnapshots.latest, savedSourceSnapshots.previous).flatMap { it.occurrences }
+    if (!com.tequila.tumcalendarcontrol.sync.LegacyIdentityMigration.rulesCompatible(
+            backup.rules, known, savedSourceSnapshots.singleAliases,
+        )) {
+        cancelRuleBackupImport()
+        feedback = message(1027)
+        return
+    }
     if (!AttendanceHistory(attendanceClock.instant(), known).permitsReplacement(ruleLedger, nextLedger)) {
         cancelRuleBackupImport()
         feedback = message(1000)

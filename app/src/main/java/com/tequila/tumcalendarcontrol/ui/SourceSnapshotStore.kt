@@ -236,7 +236,7 @@ internal object SourceSnapshotCodec {
                         when (item.kind) {
                             SourceInstanceKind.SINGLE -> items.size != 1 || item.instanceKey != (alias ?: SINGLE_KEY)
                             SourceInstanceKind.SERIES -> alias != null || item.instanceKey == SINGLE_KEY
-                            SourceInstanceKind.LEGACY -> item.instanceKey == SINGLE_KEY || (alias != null && item.instanceKey != alias)
+                            SourceInstanceKind.LEGACY -> item.instanceKey == SINGLE_KEY || alias != null
                         }
                     }
                 }) return StorageRead.failed(StorageStatus.DAMAGED)

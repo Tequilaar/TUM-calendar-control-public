@@ -52,8 +52,16 @@ class PeriodicSourceCheckWorker(appContext: Context, parameters: WorkerParameter
         }
         return when (val result = ReadOnlyIcalImportService().preview(configuration.tumSubscriptionUrl)) {
             is IcalReadOnlyImportResult.Success -> {
-                val status = store.recordSuccess(SourceCheckFingerprint.from(result.preview.occurrences), Instant.now())
-                if (status.result == SourceCheckResult.CHANGED) notifyPossibleChange(changeSummary(result.preview.occurrences))
+                // Hintergrundprüfung darf nur bereits bestätigte Aliase anwenden, niemals neue anlegen.
+                val saved = SourceSnapshotPreferences(applicationContext).peek()
+                val current = try {
+                    LegacyIdentityMigration.applyConfirmed(result.preview.occurrences, saved.singleAliases)
+                } catch (_: IdentityReviewRequired) {
+                    store.recordFailure(Instant.now(), SourceCheckResult.FAILED)
+                    return Result.failure()
+                }
+                val status = store.recordSuccess(SourceCheckFingerprint.from(current), Instant.now())
+                if (status.result == SourceCheckResult.CHANGED) notifyPossibleChange(changeSummary(saved.latest, current))
                 // Prüf-Widget zeigt den neuen Stand.
                 ScheduleWidgets.refreshAll(applicationContext)
                 Result.success()
@@ -70,8 +78,11 @@ class PeriodicSourceCheckWorker(appContext: Context, parameters: WorkerParameter
      * Nur Zähltext gegen die zuletzt gespeicherte Lesung (nichts wird gespeichert). Die Prüfung liest einen Standardzeitraum,
      * die gespeicherte Lesung ggf. einen anderen: neue/entfallene Termine daher nur im gemeinsamen Zeitraum zählen.
      */
-    private fun changeSummary(read: List<SourceCalendarOccurrence>): SourceChangeSummary? {
-        val saved = SourceSnapshotPreferences(applicationContext).peek().latest ?: return null
+    private fun changeSummary(saved: com.tequila.tumcalendarcontrol.ui.SavedSourceSnapshot?, read: List<SourceCalendarOccurrence>): SourceChangeSummary? {
+        if (saved == null) return null
+        // Ohne lokalen Entscheid ist die Gegenüberstellung von Alt- und Neuschlüssel nicht belegt.
+        val oldUids = saved.occurrences.filter { it.kind == SourceInstanceKind.LEGACY }.mapTo(mutableSetOf()) { it.sourceUid }
+        if (read.any { it.kind == SourceInstanceKind.SINGLE && it.sourceUid in oldUids }) return null
         return SourceChangeSummary.between(saved.occurrences, read, restrictToCommonSpan = true).takeUnless { it.isEmpty }
     }
 

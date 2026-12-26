@@ -50,6 +50,8 @@ class IcalSourceParser {
         val records = rows.distinctBy { it.toString() }.groupBy { it.recurrenceId?.date?.toInstant() }
         if (records.values.any { it.size != 1 }) throw IcalSourceConflict()
         val master = records[null]?.single()
+        // Schon eine einzelne RDATE oder eine Ausnahme außerhalb des Fensters kennzeichnet die Serie.
+        val series = master?.hasRepeatProperties == true || records.keys.any { it != null }
         val cancelled = master?.cancelled == true
         if (cancelled && master.startDate == null) skipped += IcalSkippedEvent(uid, IcalSkipReason.MISSING_TIME)
         val originals = master?.takeIf { it.startDate != null }?.let { window.expand(uid, it) }.orEmpty()
@@ -70,7 +72,10 @@ class IcalSourceParser {
                 merged[key] = replacement.copy(instanceKey = key, isCancelled = cancelled || exception.cancelled)
             }
         }
-        return merged.values.toList()
+        return merged.values.map { occurrence ->
+            if (series) occurrence.copy(kind = SourceInstanceKind.SERIES)
+            else occurrence.copy(instanceKey = SINGLE_KEY, kind = SourceInstanceKind.SINGLE)
+        }
     }
 
     /** Mehrdeutige Einzelwerte und nicht implementierte Bereichsausnahmen nicht als Einzelfall anwenden. */

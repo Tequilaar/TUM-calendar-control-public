@@ -415,7 +415,19 @@ class CalendarControlState(
 
     /** Nach Lesung Zusammenfassung und Laufzeitkatalog behalten; keine URL oder Original-ICS. */
     fun resolveSourcePreview(token: Long, result: IcalReadOnlyImportResult) {
-        when (val resolution = sourceWorkflow.resolveRead(token, result)) {
+        finishRead(sourceWorkflow.resolveRead(token, result, ruleLedger, privateSyncConfiguration))
+    }
+
+    internal fun resolveIdentityReview(plan: IdentityReadReview, accepted: Boolean) {
+        finishRead(sourceWorkflow.resolveIdentity(plan, accepted, ruleLedger, privateSyncConfiguration))
+    }
+
+    private fun finishRead(resolution: SourceReadResolution) {
+        when (resolution) {
+            SourceReadResolution.Review -> {
+                invalidateWritePreview()
+                feedback = null
+            }
             is SourceReadResolution.Success -> {
                 invalidateWritePreview()
                 refreshCoursesFromSource()
@@ -429,7 +441,10 @@ class CalendarControlState(
                     message(277)
                 }
             }
-            is SourceReadResolution.Failure -> feedback = message(278, (resolution.message))
+            is SourceReadResolution.Failure -> {
+                if (sourceWorkflow.identityBlocked) invalidateWritePreview()
+                feedback = message(278, resolution.message)
+            }
             SourceReadResolution.Ignored -> Unit
         }
     }
@@ -477,6 +492,12 @@ class CalendarControlState(
     /** Differenz aus Quelle und Regeln berechnen; keine Zielabfrage, Erstellung oder Ausgabe. */
     fun requestManagedSyncPreview() {
         if (managedSyncInProgress) { feedback = message(297); return }
+        if (sourceWorkflow.identityReview != null || (sourceWorkflow.identityBlocked && selectedSourceOccurrences.isNotEmpty())) {
+            invalidateWritePreview()
+            navigation.openManagedSyncPreview()
+            feedback = message(1018)
+            return
+        }
         if (currentSourceOccurrences.isEmpty() && ruleLedger.manualEvents.isEmpty()) {
             invalidateWritePreview()
             feedback = message(298)

@@ -25,7 +25,8 @@ class SyncCandidateFactory(private val zoneId: ZoneId = ZoneId.of("Europe/Berlin
         fun reminderFor(state: AttendanceState): Int? = mustAttendReminder?.let { if (state == AttendanceState.MUST_ATTEND) it else NO_REMINDER }
         val rulesByUid = rules.associateBy(SyncRule::sourceUid)
         val sourceEvents = occurrences.asSequence()
-            .filter { it.identity in selectedSourceOccurrences }
+            // Auch aus alten Slots keine Quell-UID in den Namensraum eigener Einträge übernehmen.
+            .filter { it.identity in selectedSourceOccurrences && !it.sourceUid.startsWith("manual:") && '\u0000' !in it.sourceUid }
             .mapNotNull { occurrence ->
             SyncRuleResolver.resolve(rulesByUid[occurrence.sourceUid], occurrence, zoneId)?.let { state ->
                 val override = overrides[occurrence.sourceUid]
@@ -42,6 +43,7 @@ class SyncCandidateFactory(private val zoneId: ZoneId = ZoneId.of("Europe/Berlin
                     attendanceState = state,
                     location = override?.location ?: occurrence.location,
                     reminderMinutes = reminderFor(state),
+                    legacySingle = occurrence.kind == SourceInstanceKind.SINGLE && occurrence.instanceKey != SINGLE_KEY,
                 )
             }
         }.toList()
