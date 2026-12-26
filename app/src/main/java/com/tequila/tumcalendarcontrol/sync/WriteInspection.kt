@@ -20,6 +20,7 @@ internal object WriteInspection {
         control.guard()
         // Nur ein explizites null erlaubt den Einzelweg. Ein abgebrochener Seitenabruf ist kein leerer Kalender.
         val snapshot = gateway.snapshotManagedEvents(calendar)
+        StandaloneIdentity.checkInventory(calendar, desired, mappings, snapshot)
         // Eine wiederverwendete Ereignis-ID darf nicht unbemerkt zu einer anderen Identität wechseln.
         val known = mappings.filter { it.belongsTo(calendar) }.associate { it.targetEventId to it.identity }
         snapshot?.forEach { (key, rows) ->
@@ -40,13 +41,14 @@ internal object WriteInspection {
                 else -> gateway.readEvent(calendar, id, event.identity)?.let { planner.run { it.comparableTo(event).fingerprint() } }
             }
             val type = if (actual == planner.run { event.fingerprint() }) SyncChangeType.KEEP else SyncChangeType.UPDATE
-            SyncChange(type, event.identity, id)
+            val proof = if (event.legacySingle) LegacyTargetEvidence(checkNotNull(found.single().content), id !in known) else null
+            SyncChange(type, event.identity, id, proof)
         }.also { control.guard() }
     }
 
     /** Auch ein gleich großer, aber anderer Eingriff erfordert eine neue Vorschau. */
     fun agrees(target: OutputTarget, actual: List<SyncChange>, control: WriteControl): Boolean {
-        val approved = control.approved ?: return true
+        val approved = control.approved ?: return actual.none { it.legacyReview != null }
         val expected = approved[target] ?: return false
         return expected.size == actual.size && expected.associateBy { it.identity } == actual.associateBy { it.identity }
     }

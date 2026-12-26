@@ -70,3 +70,11 @@ internal fun CalendarControlState.canResume(targets: Set<OutputTarget>): Boolean
     if (pending.target !in targets || privateSyncConfiguration.calendarIdFor(pending.target).isBlank()) return false
     return pending.event == null || currentDesiredEvents().any { it.identity.opaqueKey() == pending.event }
 }
+
+/** Nur vollständig geprüfte Ziele als beobachtet markieren. Alte Ergebnisse bei Abbruch verwerfen. */
+internal fun CalendarControlState.applyIdentityReview(result: ManagedSyncResult) {
+    val estimate = ManagedSyncEngine().preview(currentDesiredEvents(), ruleLedger.mappings, currentWriteTargets, privateSyncConfiguration)
+    val observed = result.targetResults.mapNotNull { row -> row.revisedChanges?.let { row.target to it } }.toMap()
+    managedSyncPreview = estimate.copy(targetChanges = estimate.targetChanges + observed, observedTargets = observed.keys)
+    outputWorkflow.inputs = writeInputs()
+}

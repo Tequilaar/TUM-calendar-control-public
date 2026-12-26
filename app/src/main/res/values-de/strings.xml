@@ -1010,4 +1010,11 @@
     <string name="msg_1008" formatted="false">"Gespeicherte Kalendereinträge widersprechen sich. Diese Termine abwählen oder einzeln festlegen und die Vorschau erneut öffnen."</string>
     <string name="msg_1009" formatted="false">"{0} · {1} (Berliner Zeit)"</string>
     <string name="msg_1010" formatted="false">"Widersprüchliche oder unvollständige Termine. Bitte die Quelle vor dem erneuten Lesen prüfen. Die bisherige Version bleibt erhalten."</string>
+    <string name="msg_1011" formatted="false">"Prüfung erforderlich. Termin, Kalender oder Markierung nicht eindeutig zuordenbar. Kein Ersatz angelegt."</string>
+    <string name="msg_1012" formatted="false">"Alte Termine nur prüfen"</string>
+    <string name="msg_1013" formatted="false">"Alte Termine in {0} nur prüfen"</string>
+    <string name="msg_1014" formatted="false">"{0} Termine verwenden bisherige Schlüssel. Zuerst Kalender und Markierungen prüfen. Zur Ausgabe erneut bestätigen."</string>
+    <string name="msg_1015" formatted="false">"{0} bisherige Termine geprüft, davon {1} Zuordnungen wiederherzustellen. Termin-IDs und Markierungen bleiben erhalten."</string>
+    <string name="msg_1016" formatted="false">"Nur geprüft. Bitte die Unterschiede prüfen und die Ausgabe bestätigen."</string>
+    <string name="msg_1017" formatted="false">"Bisherige Kalendereinträge werden geprüft…"</string>
 </resources>

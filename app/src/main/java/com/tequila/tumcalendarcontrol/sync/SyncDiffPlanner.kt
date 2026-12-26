@@ -35,6 +35,8 @@ data class DesiredCalendarEvent(
     val attendanceState: AttendanceState,
     val location: String = "",
     val reminderMinutes: Int? = null,
+    /** Nur im Auftrag. Der tatsächliche Zielschlüssel bleibt dauerhaft unverändert. */
+    val legacySingle: Boolean = false,
 )
 
 /** Verwaltet, aber ohne Erinnerung (nach dem Ausschalten: früher geschriebene Erinnerungen entfernen). */
@@ -61,6 +63,7 @@ data class SyncChange(
     val type: SyncChangeType,
     val identity: ManagedEventIdentity,
     val targetEventId: String? = null,
+    val legacyReview: LegacyTargetEvidence? = null,
 )
 
 class SyncDiffPlanner {

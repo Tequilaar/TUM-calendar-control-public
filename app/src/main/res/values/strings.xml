@@ -1010,4 +1010,11 @@
     <string name="msg_1008" formatted="false">"Saved calendar records disagree. Deselect these occurrences or set each one individually before previewing again."</string>
     <string name="msg_1009" formatted="false">"{0} · {1} (Berlin time)"</string>
     <string name="msg_1010" formatted="false">"Conflicting or incomplete calendar entries. Check the source before reading it again. The previous version is unchanged."</string>
+    <string name="msg_1011" formatted="false">"Review needed. The saved event, calendar or ownership marker could not be matched uniquely. No replacement was created."</string>
+    <string name="msg_1012" formatted="false">"Check old events without writing"</string>
+    <string name="msg_1013" formatted="false">"Check old events in {0} without writing"</string>
+    <string name="msg_1014" formatted="false">"{0} events use previous keys. First check calendar ownership and event markers. A second confirmation is required to write."</string>
+    <string name="msg_1015" formatted="false">"{0} previous events verified, including {1} mappings to restore. Existing event IDs and markers will be kept."</string>
+    <string name="msg_1016" formatted="false">"Read-only check complete. Review the differences and confirm before writing."</string>
+    <string name="msg_1017" formatted="false">"Checking existing calendar entries…"</string>
 </resources>

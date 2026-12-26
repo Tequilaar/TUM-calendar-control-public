@@ -119,6 +119,10 @@ class PlatformManagedSyncRunner internal constructor(private val platform: SyncP
                 (id.isNotEmpty() || changes.all { it.type == SyncChangeType.CREATE })
         })
 
+        if (preview.needsIdentityReview(targets)) {
+            val review = LegacyTargetReview.inspect(platform, preview, targets, mappings, configuration, googleAccessToken, control)
+            return@synchronized PlatformManagedSyncOutcome(review, configuration)
+        }
         val run = WriteSession(configuration, mappings, control, googleAccessToken)
         control.approved = preview.targetChanges
         control.targetCount = targets.size
@@ -225,6 +229,7 @@ class PlatformManagedSyncRunner internal constructor(private val platform: SyncP
             val result = executor.execute(ref, ordered, saved, prepared.gateway, control) { next ->
                 platform.checkpoint(saved, next)
                 saved = next
+                if (ordered.any { it.legacySingle }) platform.checkStorage(config, saved)
             }
             if (pending != null) control.block()
             return result.copy(mappings = saved)

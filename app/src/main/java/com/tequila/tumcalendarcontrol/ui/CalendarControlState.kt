@@ -9,6 +9,7 @@
 package com.tequila.tumcalendarcontrol.ui
 
 import com.tequila.tumcalendarcontrol.sync.boundTo
+import com.tequila.tumcalendarcontrol.sync.needsIdentityReview
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.tequila.tumcalendarcontrol.i18n.message
@@ -528,7 +529,11 @@ class CalendarControlState(
         if (OutputTarget.GOOGLE_CALENDAR in targets && !hasGoogleAuthorization) { feedback = message(303); return }
         if (managedDesiredEvents.isEmpty() || preview.candidates != managedDesiredEvents) { feedback = message(969); return }
         outputWorkflow.confirmed = ManagedWritePlan(checkNotNull(outputWorkflow.inputs), preview, targets.toSet())
-        if (outputWorkflow.beginSync() != null) feedback = if (readyOnly) message(306) else message(304)
+        if (outputWorkflow.beginSync() != null) feedback = when {
+            preview.needsIdentityReview(targets) -> message(1017)
+            readyOnly -> message(306)
+            else -> message(304)
+        }
     }
 
     /** Zielwahl ändert nur die aktuelle Ausgabe. Veraltete Eingaben nie durch Umschalten neu freigeben. */
@@ -567,6 +572,17 @@ class CalendarControlState(
         outputWorkflow.confirmed = null
         confirmedCleanup = null
         writeProgress.finish()
+        if (result.reviewOnly) {
+            if (previewChangedDuringWrite || !wasCurrent) invalidateWritePreview()
+            else applyIdentityReview(result)
+            feedback = when {
+                !wasCurrent || previewChangedDuringWrite -> message(978)
+                result.failureSummary != null -> result.failureSummary
+                result.targetResults.any { it.revisedChanges != null } -> message(1016)
+                else -> message(1011)
+            }
+            return
+        }
         ruleLedger = ruleLedger.copy(
             mappings = result.mappings,
             lastSummary = SyncRunSummary(

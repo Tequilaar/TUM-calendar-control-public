@@ -121,9 +121,12 @@ class OwnedCalendarSyncExecutor(private val planner: SyncDiffPlanner = SyncDiffP
         if (desired.distinctBy { it.identity }.size != desired.size || desired.distinctBy { it.identity.opaqueKey() }.size != desired.size) {
             return rejected(message(99), desired.size)
         }
+        if (desired.any { it.legacySingle } && control.approved == null) return rejected(message(1011), desired.size)
         val actual = try {
             if (storedMappings.ambiguousFor(calendar) || !gateway.verifyOwnership(calendar)) return rejected(message(98), desired.size)
             WriteInspection.inspect(calendar, desired, gateway, control, planner, storedMappings)
+        } catch (_: IdentityReviewRequired) {
+            return rejected(message(1011)).copy(unverifiedCount = desired.size)
         } catch (_: WritePaused) {
             return rejected(null)
         } catch (error: Exception) {
@@ -182,14 +185,19 @@ class OwnedCalendarSyncExecutor(private val planner: SyncDiffPlanner = SyncDiffP
                 break
             }
             if (change.type == SyncChangeType.CREATE && event.identity in next) restored++
-            next[event.identity] = StoredEventMapping(target, event.identity, id, planner.run { event.fingerprint() }, calendar.calendarId, event)
-            completed += change.copy(targetEventId = id)
+            val previous = next[event.identity]
+            next[event.identity] = StoredEventMapping(target, event.identity, id, planner.run { event.fingerprint() }, calendar.calendarId, event.copy(legacySingle = false))
+            completed += change.copy(targetEventId = id, legacyReview = null)
             processed++
             // Der externe Erfolg bleibt genau einmal gezählt, auch wenn der lokale Prüfpunkt scheitert.
             try {
+                if (event.legacySingle) StandaloneIdentity.verify(calendar, gateway, control, event, id, planner)
                 onCheckpoint(others + next.values)
                 control.settled(calendar, event.identity)
             } catch (_: Exception) {
+                if (event.legacySingle) {
+                    if (previous == null) next.remove(event.identity) else next[event.identity] = previous
+                }
                 pending++
                 note = message(967)
                 control.block()

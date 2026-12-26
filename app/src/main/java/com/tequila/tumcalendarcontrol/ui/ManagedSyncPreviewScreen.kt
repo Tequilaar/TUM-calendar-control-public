@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tequila.tumcalendarcontrol.sync.OutputTarget
+import com.tequila.tumcalendarcontrol.sync.needsIdentityReview
 import com.tequila.tumcalendarcontrol.sync.StorageStatus
 import com.tequila.tumcalendarcontrol.sync.SyncChangeType
 import com.tequila.tumcalendarcontrol.ui.design.DesignActionPage
@@ -62,8 +63,10 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
     val running = state.managedSyncInProgress && writing.active
     val reported = writing.progress
     val label = when {
+        !state.managedSyncInProgress && preview.needsIdentityReview(state.currentWriteTargets) -> message(1012)
         !state.managedSyncInProgress -> if (preview.createTargets.isEmpty() || !state.canResume(state.currentWriteTargets)) message(426) else message(976)
         writing.stopping -> message(783)
+        preview.needsIdentityReview(state.currentManagedTargets()) -> message(1017)
         reported != null -> message(781, reported.done, reported.total, reported.target.outputLabel())
         else -> message(304)
     }
@@ -75,7 +78,7 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
         actionProgress = if (running) writing.fraction ?: 0f else null,
         secondaryLabel = if (running) tr(message(782)) else null, onSecondary = writing::requestStop, secondaryTag = "write-stop",
     ) {
-        if (running) DesignText(tr(message(784)), 12, TextInset.testTag("write-progress-note"), color = LocalDesignColors.current.accent)
+        if (running && !preview.needsIdentityReview(state.currentManagedTargets())) DesignText(tr(message(784)), 12, TextInset.testTag("write-progress-note"), color = LocalDesignColors.current.accent)
         if (running && reported != null) {
             DesignText(tr(message(987, reported.done, reported.total - reported.done)), 12, TextInset)
         }
@@ -126,6 +129,15 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
                     DesignText(tr(message(974)), 13, color = LocalDesignColors.current.danger)
                 } else {
                     if (!running) DesignText(tr(if (target in preview.observedTargets) message(973) else message(972)), 12, muted = true)
+                    if (!running && preview.needsIdentityReview(setOf(target))) {
+                        DesignText(tr(message(1014, preview.candidates.count { it.legacySingle })), 13,
+                            Modifier.testTag("legacy-review-required"))
+                    }
+                    val verified = changes.mapNotNull { it.legacyReview }
+                    if (!running && verified.isNotEmpty()) {
+                        DesignText(tr(message(1015, verified.size, verified.count { it.restoreMapping })), 13,
+                            Modifier.testTag("legacy-review-confirmed"))
+                    }
                     DesignMetrics(
                         tr(message(721)) to changes.count { it.type == SyncChangeType.CREATE }.toString(),
                         tr(message(970)) to changes.count { it.type == SyncChangeType.UPDATE }.toString(),
@@ -145,7 +157,11 @@ fun ManagedSyncPreviewScreen(state: CalendarControlState) {
         if (state.readyWriteTargets.isNotEmpty() && state.readyWriteTargets != preview.targetChanges.keys) {
             val targets = com.tequila.tumcalendarcontrol.i18n.joinMessages(state.readyWriteTargets.map { it.outputLabel() }, "、")
             DesignPillButton(
-                tr(if (state.readyWriteTargets.any { it in preview.createTargets }) message(977, targets) else message(425, targets)),
+                tr(when {
+                    preview.needsIdentityReview(state.readyWriteTargets) -> message(1013, targets)
+                    state.readyWriteTargets.any { it in preview.createTargets } -> message(977, targets)
+                    else -> message(425, targets)
+                }),
                 Modifier.testTag("write-ready-only"), primary = false, enabled = state.actionablePreview && state.canResume(state.readyWriteTargets), onClick = state::requestReadyManagedSyncExecution,
             )
         }

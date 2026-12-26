@@ -325,12 +325,12 @@ fun CalendarControlApp(entry: AppEntry? = null, onEntryHandled: () -> Unit = {})
                 outcome.onSuccess {
                     lastConfiguration = it.configuration
                     state.resolveManagedOperation(token, it.result, it.configuration)
-                    if (!ruleLedgerPreferences.saveOutput(mappings, state.ruleLedger)) {
+                    if (!it.result.reviewOnly && !ruleLedgerPreferences.saveOutput(mappings, state.ruleLedger)) {
                         state.invalidateWritePreview()
                         state.feedback = message(218)
                     }
                     // Widgets zeigen geschriebene Termine: nach gespeicherter Ausgabe/Bereinigung neu zeichnen.
-                    ScheduleWidgets.refreshAll(context)
+                    if (!it.result.reviewOnly) ScheduleWidgets.refreshAll(context)
                     if (it.requiresGoogleReauthorization && !googleToken.isNullOrBlank()) {
                         state.invalidateGoogleAuthorizationAfterUnauthorized()
                         googleAuthorizationCoordinator.clearRejectedAccessToken(googleToken) { cleared ->

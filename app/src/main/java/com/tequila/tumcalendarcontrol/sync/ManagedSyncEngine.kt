@@ -25,6 +25,8 @@ data class TargetBinding(val calendar: OwnedCalendarRef, val gateway: OwnedCalen
 data class ManagedSyncResult(
     val mappings: List<StoredEventMapping>,
     val targetResults: List<TargetSyncResult>,
+    /** Reine Inventur, kein Schreiblauf und kein neues letztes Ausgabeergebnis. */
+    val reviewOnly: Boolean = false,
 ) {
     val createdCount: Int get() = targetResults.sumOf { result -> result.changes.count { it.type == SyncChangeType.CREATE } }
     val updatedCount: Int get() = targetResults.sumOf { result -> result.changes.count { it.type == SyncChangeType.UPDATE } }
